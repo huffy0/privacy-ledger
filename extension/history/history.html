@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy Ledger history</title>
+  <link rel="stylesheet" href="../shared/ui.css">
+  <link rel="stylesheet" href="history.css">
+</head>
+<body class="page">
+  <header>
+    <h1>Privacy Ledger history</h1>
+    <p>Stored only in this browser. Records hold categories and choices, never what you typed into forms.</p>
+  </header>
+  <div class="toolbar">
+    <label>Search
+      <input id="search" type="search" placeholder="Website, category or choice">
+    </label>
+    <button id="export" type="button" class="btn secondary">Export JSON</button>
+    <button id="delete-all" type="button" class="btn danger-outline">Delete all</button>
+  </div>
+  <p id="summary" class="hint" aria-live="polite"></p>
+  <main id="list"></main>
+  <p id="status" role="status"></p>
+  <script type="module" src="history.js"></script>
+</body>
+</html>
