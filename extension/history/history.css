@@ -1,0 +1,26 @@
+body.page { max-width: 860px; margin: 0 auto; padding: 0 16px 40px; }
+
+.page header { padding: 20px 0 8px; }
+.page header h1 { font-size: 22px; color: var(--brand); }
+.page header p { margin: 4px 0 0; color: var(--muted); }
+
+.toolbar { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; margin: 12px 0 4px; }
+.toolbar label { display: flex; flex-direction: column; gap: 2px; font-weight: 600; flex: 1; min-width: 220px; }
+.toolbar input { font-weight: 400; }
+
+.site { margin-top: 20px; }
+.site h2 { font-size: 17px; border-bottom: 2px solid var(--line); padding-bottom: 4px; }
+.site h2 small { color: var(--muted); font-weight: 400; font-size: 13px; margin-left: 6px; }
+
+.card { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-top: 10px; }
+.card.editing { border-color: var(--accent); }
+.meta { margin: 0 0 6px; color: var(--muted); font-size: 12.5px; }
+
+.pills, .consents { list-style: none; margin: 4px 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.pills li { background: var(--soft); border: 1px solid var(--line); border-radius: 999px; padding: 1px 10px; }
+.consents li { color: var(--muted); }
+.consents li + li::before { content: "|"; margin-right: 6px; color: var(--line); }
+.note { margin: 6px 0 0; font-style: italic; }
+
+.empty { color: var(--muted); padding: 24px 0; }
+#status { color: var(--ok); min-height: 1.2em; }

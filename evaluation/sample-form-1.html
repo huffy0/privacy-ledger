@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Northwind Outfitters sign up (fictional test form)</title>
+  <style>
+    body { font: 16px system-ui, sans-serif; max-width: 460px; margin: 30px auto; }
+    label { display: block; margin: 10px 0 2px; }
+    input, select { width: 100%; padding: 6px; }
+    .check { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+    .check input { width: auto; }
+    button { margin-top: 16px; padding: 8px 14px; }
+    .note { color: #555; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <h1>Northwind Outfitters</h1>
+  <p class="note">Fictional form for Privacy Ledger testing. Use made-up data only.</p>
+  <form onsubmit="event.preventDefault(); alert('Test form only. Nothing was sent.');">
+    <label for="fn">First name</label><input id="fn" name="first_name">
+    <label for="ln">Last name</label><input id="ln" name="last_name">
+    <label for="em">Email</label><input id="em" type="email" name="email">
+    <label for="ph">Mobile phone</label><input id="ph" type="tel" name="phone">
+    <label for="dob">Date of birth</label><input id="dob" type="date" name="dob">
+    <label for="st">Street address</label><input id="st" name="street">
+    <label for="ct">City</label><input id="ct" name="city">
+    <label for="pc">Postal code</label><input id="pc" name="postal">
+    <label for="un">Choose a username</label><input id="un" name="username">
+    <label for="pw">Password</label><input id="pw" type="password" name="pw">
+    <div class="check"><input id="mk" type="checkbox"><label for="mk" style="margin:0">Send me marketing emails</label></div>
+    <div class="check"><input id="sh" type="checkbox"><label for="sh" style="margin:0">Share my details with partners</label></div>
+    <button type="submit">Create account</button>
+  </form>
+</body>
+</html>
