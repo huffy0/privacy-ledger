@@ -20,8 +20,8 @@ Accounts pile up. After a data breach notice, most people cannot say what they o
 
 | Level | Name | What it does | Status |
 |---|---|---|---|
-| 1 | Manual recording | The extension detects the current domain. The user records categories and consent choices, then finds, edits, and deletes entries. | Planned |
-| 2 | Assisted recording | On request, the extension suggests categories from a registration form. The user corrects and confirms them before saving. | Planned |
+| 1 | Manual recording | The extension detects the current domain. The user records categories and consent choices, then finds, edits, and deletes entries. | Built |
+| 2 | Assisted recording | On request, the extension suggests categories from a registration form. The user corrects and confirms them before saving. | Built (placeholder detector) |
 | 3 | Policy summaries (optional) | Explore AI summaries of selected privacy policy topics. Decision on Dec 1. | Undecided |
 
 Minimum deliverable: Levels 1 and 2.
@@ -66,10 +66,12 @@ privacy-ledger/
     popup/          popup UI, manual recording
     history/        records by website, edit and delete
     review/         review screen for form suggestions
-    storage/        local storage wrapper
+    storage/        validated local storage
+    shared/         category lists, record form, styles
     detector/       form category detector
-  docs/             design notes, record format
-  evaluation/       test tasks, fictional forms, results
+  tests/            storage unit tests (npm test)
+  docs/             detector contract
+  evaluation/       fictional test forms, results
   README.md
 ```
 
