@@ -1,0 +1,10 @@
+{
+  "name": "privacy-ledger",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Privacy Ledger browser extension (CIS6550 final project)",
+  "scripts": {
+    "test": "node --test"
+  }
+}
