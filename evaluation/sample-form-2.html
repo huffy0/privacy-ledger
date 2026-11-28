@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Harbour Books sign up (fictional test form)</title>
+  <style>
+    body { font: 16px system-ui, sans-serif; max-width: 460px; margin: 30px auto; }
+    label { display: block; margin: 10px 0 2px; }
+    input, select { width: 100%; padding: 6px; }
+    .check { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+    .check input { width: auto; }
+    button { margin-top: 16px; padding: 8px 14px; }
+    .note { color: #555; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <h1>Harbour Books</h1>
+  <p class="note">Fictional form for Privacy Ledger testing. Use made-up data only.</p>
+  <form onsubmit="event.preventDefault(); alert('Test form only. Nothing was sent.');">
+    <label for="nm">Full name</label><input id="nm" name="fullName">
+    <label for="ea">Email address</label><input id="ea" name="contact">
+    <label for="tp">Phone number</label><input id="tp" name="tel_no">
+    <label for="bd">Birthday</label><input id="bd" type="date" name="bd">
+    <label for="ad">Home address</label><input id="ad" name="addr">
+    <label for="gd">Gender</label>
+    <select id="gd" name="gd"><option>Prefer not to say</option><option>Female</option><option>Male</option><option>Other</option></select>
+    <label for="em2">Employer</label><input id="em2" name="employer">
+    <label for="us">Pick a username</label><input id="us" name="userName">
+    <label for="pw2">Create password</label><input id="pw2" type="password" name="secret">
+    <div class="check"><input id="nl" type="checkbox"><label for="nl" style="margin:0">Email me book recommendations</label></div>
+    <div class="check"><input id="ad2" type="checkbox"><label for="ad2" style="margin:0">Allow personalized ads</label></div>
+    <button type="submit">Sign up</button>
+  </form>
+</body>
+</html>
