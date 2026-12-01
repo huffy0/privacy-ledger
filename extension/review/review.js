@@ -1,67 +1,106 @@
-// Review screen for Level 2. The detector only produces candidates
-// Nothing reaches storage until the user presses "Confirm and save"
+import { CATEGORIES, CONSENT_TYPES } from '../shared/categories.js';
+import { request, readPending, getDraft, listRecords } from '../shared/client.js';
+import { el } from '../shared/widgets.js';
+import { fieldNames, fieldRow } from './field-row.js';
 
-import { addRecord, ValidationError } from '../storage/storage.js';
-import { cleanLabel, looksLikeValue, LIMITS } from '../storage/validate.js';
-import { createRecordForm, el } from '../shared/widgets.js';
-
-// run the detector in the page and return its output, the detector is sandboxed and cannot access storage or the extension's background page
-export async function detectCandidates(tabId) {
-  await chrome.scripting.executeScript({ target: { tabId }, files: ['detector/detector.js'] });
-  const [injection] = await chrome.scripting.executeScript({
-    target: { tabId },
-    func: () => globalThis.__privacyLedgerDetect?.() ?? null,
-  });
-  const out = injection?.result;
-  if (!out || !Array.isArray(out.candidates)) return { formsFound: 0, candidates: [] };
-  return out;
+export function draftTitle(draft) {
+  const first = draft.fields[0]?.label;
+  return [draft.domain, first, new Date(draft.updatedAt).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})]
+    .filter(Boolean).join(' · ');
 }
 
-// sanitize the detector output, removing duplicates and invalid labels
-function sanitize(list) {
-  const seen = new Set();
-  const out = [];
-  for (const item of Array.isArray(list) ? list : []) {
-    const category = cleanLabel(item?.category);
-    const evidence = cleanLabel(item?.evidence).slice(0, 30);
-    if (!category || category.length > LIMITS.maxLabel || looksLikeValue(category)) continue;
-    const key = category.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push({ category, evidence });
+export async function renderDraftList(container) {
+  const drafts = Object.values(await readPending()).sort((a,b) => b.updatedAt.localeCompare(a.updatedAt));
+  container.replaceChildren();
+  if (!drafts.length) return;
+  container.append(el('h2', { text: 'Unfinished forms (' + drafts.length + ')' }));
+  for (const draft of drafts) {
+    const open = el('button', { class: 'btn secondary', text: draftTitle(draft) });
+    open.onclick = () => request('openReview', { id: draft.id }).catch(err => { open.textContent = err.message; });
+    container.append(el('p', {}, open));
   }
-  return out;
 }
 
-export function renderReview({ container, domain, detection, onDone }) {
-  const candidates = sanitize(detection?.candidates);
-  const formsFound = Number.isFinite(detection?.formsFound) ? detection.formsFound : 0;
-  const suggestions = new Map(candidates.map((c) => [c.category.toLowerCase(), c.evidence]));
-  const form = createRecordForm({ categories: candidates.map((c) => c.category), suggestions });
+export function renderReview(container, draft, onDone) {
+  const id = draft.id;
+  const rows = new Map();
+  const builtins = [...CATEGORIES, ...CONSENT_TYPES];
+  let vocabulary = builtins;
+  const information = el('fieldset', {}, el('legend', { text: 'Information you shared' }));
+  const choices = el('fieldset', {}, el('legend', { text: 'Checkboxes on this form' }));
+  const status = el('p', { class: 'form-msg', role: 'status' });
+  const confirm = el('button', { class: 'btn', text: 'Confirm and save' });
+  const discard = el('button', { class: 'btn secondary', text: 'Delete draft' });
+  container.replaceChildren(el('h2', { text: 'Review ' + draft.domain }), information, choices,
+    el('div', { class: 'actions' }, confirm, discard), status);
 
-  const summary = candidates.length
-    ? `Found ${candidates.length} suggested categor${candidates.length === 1 ? 'y' : 'ies'} in ${formsFound} form${formsFound === 1 ? '' : 's'}. Untick any that are wrong and tick any that are missing.`
-    : 'No categories were detected on this page. You can still tick what you shared below.';
+  function edit(key, patch) {
+    return request('edit', { id, key, edit: patch }).catch(err => { status.textContent = err.message; throw err; });
+  }
 
-  const confirm = el('button', { type: 'button', class: 'btn', text: 'Confirm and save' });
-  const cancel = el('button', { type: 'button', class: 'btn secondary', text: 'Cancel' });
-
-  confirm.addEventListener('click', async () => {
+  async function highlight(key) {
     try {
-      await addRecord({ domain, source: 'detected-confirmed', confirmedByUser: true, ...form.getDraft() });
-      onDone(true);
-    } catch (err) {
-      if (err instanceof ValidationError) form.showMessage(err.errors.join(' '));
-      else form.showMessage('Could not save. Please try again.');
-    }
-  });
-  cancel.addEventListener('click', () => onDone(false));
+      const found = await request('highlight', { id, key });
+      status.textContent = found ? '' : 'The original field is unavailable. You can still rename it here.';
+    } catch (err) { status.textContent = err.message; }
+  }
 
-  container.replaceChildren(
-    el('h2', { text: 'Review suggestions' }),
-    el('p', { class: 'callout', text: 'Nothing is saved until you press Confirm and save. Suggestions come from field labels and types, never from what you typed.' }),
-    el('p', { text: summary }),
-    form.root,
-    el('div', { class: 'actions' }, confirm, cancel),
-  );
+  function refresh(latest) {
+    if (!latest) { stop(); onDone(); return; }
+    const keys = new Set(latest.fields.map(f => f.key));
+    for (const [key, item] of rows) {
+      if (!keys.has(key)) { item.row.remove(); rows.delete(key); }
+    }
+    for (const field of latest.fields) {
+      const target = field.checkbox ? choices : information;
+      let item = rows.get(field.key);
+      if (!item || item.checkbox !== field.checkbox) {
+        item?.row.remove();
+        item = fieldRow(field, { names: () => vocabulary, edit, highlight });
+        rows.set(field.key, item);
+        target.append(item.row);
+      }
+      item.update(field, latest.edits[field.key] || {});
+    }
+    choices.hidden = !latest.fields.some(f => f.checkbox);
+  }
+
+  let finishing = false;
+  function changed(changes, area) {
+    if (area === 'local' && changes.records) listRecords().then(records => { vocabulary = fieldNames(builtins, records); }).catch(() => {});
+    if (!finishing && area === 'local' && changes.drafts) getDraft(id).then(d => { if (!finishing && container.contains(confirm)) refresh(d); }).catch(() => {});
+  }
+  function stop() { chrome.storage.onChanged.removeListener(changed); }
+  chrome.storage.onChanged.addListener(changed);
+  refresh(draft);
+  listRecords().then(records => { vocabulary = fieldNames(builtins, records); }).catch(err => { status.textContent = err.message; });
+  // Include updates made between opening the editor and registering the listener.
+  getDraft(id).then(d => { if (!finishing && container.contains(confirm)) refresh(d); }).catch(() => {});
+
+  async function finish(type) {
+    if (finishing) return;
+    finishing = true;
+    confirm.disabled = discard.disabled = true;
+    try {
+      if (type === 'confirm') {
+        for (const item of rows.values()) {
+          if (!await item.save()) {
+            finishing = false;
+            confirm.disabled = discard.disabled = false;
+            return;
+          }
+        }
+      }
+      await request(type, { id });
+      stop();
+      onDone(type);
+    } catch (err) {
+      finishing = false;
+      confirm.disabled = discard.disabled = false;
+      status.textContent = err.message;
+    }
+  }
+  confirm.onclick = () => finish('confirm');
+  discard.onclick = () => finish('discard');
+  return stop;
 }

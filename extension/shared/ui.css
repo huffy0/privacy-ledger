@@ -70,3 +70,26 @@ textarea { width: 100%; resize: vertical; }
 .btn.danger { background: var(--danger); border-color: var(--danger); }
 .btn.danger-outline { background: #fff; color: var(--danger); border-color: var(--danger); }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.draft-editor { padding: 16px; max-width: 48rem; }
+.draft-editor h2, #view h2 { margin-bottom: 8px; }
+.field-row { padding: 4px 0; }
+.field-line { display: flex; align-items: center; gap: 6px; }
+.field-line[hidden] { display: none; }
+.field-line label, .field-line span { overflow-wrap: anywhere; min-width: 0; }
+.field-line .tag { margin-left: auto; }
+.rename { flex: none; background: transparent; color: var(--accent); border: 0; border-radius: 4px; font-size: 18px; width: 28px; height: 28px; cursor: pointer; }
+.rename:hover { background: var(--soft); }
+.field-editor input { width: 100%; }
+.field-editor small { display: block; margin-top: 3px; }
+.name-options { list-style: none; padding: 2px; margin: 2px 0; max-height: 9rem; overflow-y: auto; border: 1px solid var(--line); border-radius: 4px; }
+.name-options li { padding: 4px 6px; cursor: pointer; }
+.name-options li:hover, .name-options li[aria-selected=true] { background: var(--soft); }
+
+body[hidden] { display: none !important; }
+.vault-actions { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 12px; }
+.vault-form { display: grid; gap: 12px; margin: 16px auto; max-width: 32rem; padding: 8px; }
+.vault-form label { display: block; }
+.vault-form select, input[type=password] { display: block; box-sizing: border-box; width: 100%; margin-top: 4px; padding: 7px; }
+dialog { border: 1px solid var(--line); border-radius: 8px; color: var(--ink); max-width: min(92vw, 32rem); }
+dialog::backdrop { background: #17273c55; }

@@ -1,8 +1,10 @@
-// PLACEHOLDER detector. Role B owns this file and will replace the logic.
+// Classify controls using form metadata in the isolated content-script world.
 (() => {
   const AUTOCOMPLETE = [
     [/^email$/, 'Email address'],
-    [/^(name|given-name|additional-name|family-name|honorific-prefix|honorific-suffix|nickname)$/, 'Full name'],
+    [/^given-name$/, 'First name'],
+    [/^family-name$/, 'Last name'],
+    [/^name$/, 'Full name'],
     [/^tel/, 'Phone number'],
     [/^bday/, 'Date of birth'],
     [/^(street-address|address-line\d|postal-code|address-level\d|country|country-name)$/, 'Home address'],
@@ -13,7 +15,7 @@
     [/^organization/, 'Employer or job title'],
   ];
 
-  const TYPE = { email: 'Email address', tel: 'Phone number', password: 'Password' };
+  const TYPE = { email: 'Email address', tel: 'Phone number', password: 'Password', file: 'File upload' };
 
   // Order matters: the first matching rule wins for each field.
   const TEXT = [
@@ -28,10 +30,13 @@
     ['Gender', /\bgender\b|\bsex\b/],
     ['Employer or job title', /\bemployer\b|\bcompany\b|\borganization\b|\bjob\b|\boccupation\b/],
     ['Security question', /security question|\bmaiden\b/],
-    ['Full name', /\bname\b/],
+    ['Full name', /\b(?:first (?:and|&) last|given (?:and|&) family) names?\b/],
+    ['First name', /\b(?:(?:first|given) ?names?|forenames?|fname)\b/],
+    ['Last name', /\b(?:(?:last|family) ?names?|surnames?|lname)\b/],
+    ['Full name', /\bfull ?name\b|^(?:(?:your|legal) )?name(?:\s*\(?required\)?)?$/],
   ];
 
-  const SKIP_TYPES = new Set(['hidden', 'submit', 'button', 'reset', 'image', 'file', 'checkbox', 'radio', 'search']);
+  const SKIP_TYPES = new Set(['hidden', 'submit', 'button', 'reset', 'image']);
 
   function normalize(raw) {
     return String(raw || '')
@@ -48,35 +53,46 @@
       for (const [re, category] of AUTOCOMPLETE) if (re.test(ac)) return { category, evidence: 'autocomplete' };
     }
     const type = (control.getAttribute('type') || '').toLowerCase();
-    if (TYPE[type]) return { category: TYPE[type], evidence: 'input type' };
+    if (Object.hasOwn(TYPE, type)) return { category: TYPE[type], evidence: 'input type' };
 
     const sources = [
-      ['label', [...(control.labels || [])].map((l) => l.textContent).join(' ')],
+      ['label', fieldLabel(control)],
       ['field name', `${control.name || ''} ${control.id || ''}`],
       ['placeholder', control.getAttribute('placeholder') || ''],
       ['aria-label', control.getAttribute('aria-label') || ''],
     ];
+    let genericName = null;
     for (const [evidence, raw] of sources) {
       const text = normalize(raw);
       if (!text) continue;
-      for (const [category, re] of TEXT) if (re.test(text)) return { category, evidence };
-    }
-    return null;
-  }
-
-  globalThis.__privacyLedgerDetect = function detect() {
-    const forms = [...document.querySelectorAll('form')];
-    const scopes = forms.length ? forms : [document];
-    const found = new Map();
-
-    for (const scope of scopes) {
-      for (const control of scope.querySelectorAll('input, select, textarea')) {
-        const type = (control.getAttribute('type') || '').toLowerCase();
-        if (SKIP_TYPES.has(type) || control.disabled || control.getClientRects().length === 0) continue;
-        const hit = classify(control);
-        if (hit && !found.has(hit.category)) found.set(hit.category, hit);
+      for (const [category, re] of TEXT) {
+        if (!re.test(text)) continue;
+        if (category === 'Full name' && text === 'name') {
+          genericName = { category, evidence };
+          break;
+        }
+        return { category, evidence };
       }
     }
-    return { formsFound: forms.length, candidates: [...found.values()] };
-  };
+    return genericName;
+  }
+
+  // A wrapping label can contain a select, textarea, or editable descendant.
+  // Read only static label text, never the contents of those controls.
+  function staticText(node) {
+    if (!node || node.matches?.('input, select, textarea, [contenteditable], script, style')) return '';
+    if (node.nodeType === Node.TEXT_NODE) return node.textContent;
+    return Array.from(node.childNodes, staticText).join(' ');
+  }
+
+  function fieldLabel(control) {
+    const referenced = (control.getAttribute('aria-labelledby') || '').split(/\s+/)
+      .map(id => staticText(document.getElementById(id))).join(' ').trim();
+    const name = [...(control.labels || [])].map(staticText).join(' ').trim()
+      || referenced || control.getAttribute('aria-label') || control.name || control.id
+      || control.getAttribute('placeholder') || '';
+    return name.replace(/\s+/g, ' ').trim();
+  }
+
+  globalThis.privacyLedgerFields = { classify, fieldLabel, skipTypes: SKIP_TYPES };
 })();

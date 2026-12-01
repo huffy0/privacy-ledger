@@ -1,5 +1,7 @@
 export const CATEGORIES = [
   'Full name',
+  'First name',
+  'Last name',
   'Email address',
   'Phone number',
   'Date of birth',
@@ -24,6 +26,12 @@ export const CONSENT_TYPES = [
   'Privacy policy acknowledged',
 ];
 
-export const CONSENT_CHOICES = ['Opted in', 'Opted out', 'Not offered', 'Unsure'];
+export const CONSENT_CHOICES = ['Opted in', 'Opted out', 'Not offered', 'Unsure', 'Ticked', 'Unticked'];
 
 export const SOURCES = ['manual', 'detected-confirmed'];
+
+export function interactionStatus(toggled) {
+  if (toggled === true) return 'You toggled this';
+  if (toggled === false) return 'No interaction observed';
+  return 'Interaction unknown';
+}

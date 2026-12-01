@@ -1,5 +1,7 @@
 
-import { listRecords, updateRecord, deleteRecord, deleteAll, exportRecords, ValidationError } from '../storage/storage.js';
+import { listRecords, exportRecords, request } from '../shared/client.js';
+import { interactionStatus } from '../shared/categories.js';
+import { renderDraftList } from '../review/review.js';
 import { createRecordForm, el } from '../shared/widgets.js';
 
 const listEl = document.getElementById('list');
@@ -28,8 +30,16 @@ function button(text, cls, onClick, label) {
 // returns true if the record matches the query string
 function matches(rec, q) {
   if (!q) return true;
-  const hay = [rec.domain, rec.note, ...rec.categories, ...rec.consentChoices.flatMap((c) => [c.type, c.choice])].join(' ').toLowerCase();
+  const interactionText = (rec.checkboxInteractions || []).flatMap(c => [c.label, interactionStatus(c.toggled)]);
+  const hay = [...interactionText, rec.domain, rec.note, ...rec.categories, ...rec.consentChoices.flatMap((c) => [c.type, c.choice])].join(' ').toLowerCase();
   return hay.includes(q);
+}
+
+function interactionList(rec) {
+  if (!rec.checkboxInteractions?.length) return null;
+  return el('section', {}, el('h3', { text: 'Checkboxes on this form' }),
+    el('ul', { class: 'consents' }, rec.checkboxInteractions.map(c =>
+      el('li', { text: c.label + ' · ' + interactionStatus(c.toggled) }))));
 }
 
 function recordCard(rec) {
@@ -44,7 +54,7 @@ function recordCard(rec) {
           { class: 'actions' },
           el('span', { text: 'Delete this record?' }),
           button('Delete', 'btn danger', async () => {
-            await deleteRecord(rec.id);
+            await request('deleteRecord', { id: rec.id });
             state.deletingId = null;
             say('Record deleted.');
             await render();
@@ -74,6 +84,7 @@ function recordCard(rec) {
     el('p', { class: 'meta', text: `${fmt(rec.createdAt)}${edited} · ${SOURCE_LABEL[rec.source] ?? rec.source}` }),
     rec.categories.length ? el('ul', { class: 'pills', 'aria-label': 'Information shared' }, rec.categories.map((c) => el('li', { text: c }))) : null,
     rec.consentChoices.length ? el('ul', { class: 'consents', 'aria-label': 'Consent choices' }, rec.consentChoices.map((c) => el('li', { text: `${c.type}: ${c.choice}` }))) : null,
+    interactionList(rec),
     rec.note ? el('p', { class: 'note', text: `Note: ${rec.note}` }) : null,
     actions,
   );
@@ -86,12 +97,12 @@ function editCard(rec) {
 
   const save = button('Save changes', 'btn', async () => {
     try {
-      await updateRecord(rec.id, { domain: domainInput.value, ...form.getDraft() });
+      await request('updateRecord', { id: rec.id, draft: { domain: domainInput.value, ...form.getDraft() } });
       state.editingId = null;
       say('Changes saved.');
       await render();
     } catch (err) {
-      form.showMessage(err instanceof ValidationError ? err.errors.join(' ') : 'Could not save. Please try again.');
+      form.showMessage(err.message);
     }
   });
   const cancel = button('Cancel', 'btn secondary', () => {
@@ -104,6 +115,7 @@ function editCard(rec) {
     { class: 'card editing' },
     el('label', { class: 'row' }, el('span', { text: 'Website' }), domainInput),
     form.root,
+    interactionList(rec),
     el('div', { class: 'actions' }, save, cancel),
   );
 }
@@ -111,7 +123,7 @@ function editCard(rec) {
 function syncToolbar(total) {
   exportBtn.disabled = total === 0;
   deleteAllBtn.disabled = total === 0;
-  deleteAllBtn.textContent = state.confirmAll ? 'Click again to delete everything' : 'Delete all';
+  deleteAllBtn.textContent = state.confirmAll ? 'Delete all confirmed records?' : 'Delete all records';
 }
 
 async function render() {
@@ -155,6 +167,7 @@ searchEl.addEventListener('input', () => {
 });
 
 exportBtn.addEventListener('click', async () => {
+  if (!window.confirm('Export a readable JSON copy? Anyone with the downloaded file can read it without your ledger password.')) return;
   const blob = new Blob([await exportRecords()], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const link = el('a', { href: url, download: 'privacy-ledger-export.json' });
@@ -172,20 +185,24 @@ deleteAllBtn.addEventListener('click', async () => {
     return;
   }
   state.confirmAll = false;
-  await deleteAll();
+  await request('deleteAll');
   say('All records deleted.');
   await render();
 });
 deleteAllBtn.addEventListener('blur', () => {
   if (state.confirmAll) {
     state.confirmAll = false;
-    deleteAllBtn.textContent = 'Delete all';
+    deleteAllBtn.textContent = 'Delete all records';
   }
 });
 
 // Refresh when the popup saves a record, unless the user is mid-edit.
-chrome.storage.onChanged.addListener(() => {
-  if (!state.editingId) render();
+const pending = document.getElementById('drafts');
+renderDraftList(pending);
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local') return;
+  if (changes.drafts) renderDraftList(pending);
+  if (changes.records && !state.editingId) render();
 });
 
 render();
