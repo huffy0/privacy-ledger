@@ -1,12 +1,38 @@
 {
   "manifest_version": 3,
   "name": "Privacy Ledger",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Record which data categories you gave each website and the consent choices you made. Never stores the values.",
-  "minimum_chrome_version": "111",
+  "minimum_chrome_version": "116",
   "action": {
-    "default_title": "Privacy Ledger",
-    "default_popup": "popup/popup.html"
+    "default_title": "Privacy Ledger"
   },
-  "permissions": ["storage", "activeTab", "scripting"]
+  "permissions": [
+    "storage",
+    "activeTab",
+    "alarms"
+  ],
+  "background": {
+    "service_worker": "worker.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "detector/detector.js",
+        "detector/notices.js",
+        "detector/tracker.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true
+    }
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://*/*"
+  ]
 }

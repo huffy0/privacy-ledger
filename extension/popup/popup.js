@@ -1,88 +1,81 @@
-import { addRecord, listRecords, ValidationError } from '../storage/storage.js';
+import { listRecords, readPending, request } from '../shared/client.js';
 import { createRecordForm, el } from '../shared/widgets.js';
-import { detectCandidates, renderReview } from '../review/review.js';
+import { renderReview, draftTitle } from '../review/review.js';
 
-const siteBox = document.getElementById('site');
+const site = document.getElementById('site');
 const view = document.getElementById('view');
-const statusEl = document.getElementById('status');
+const status = document.getElementById('status');
+let stopReview;
 
-const say = (text) => {
-  statusEl.textContent = text;
-};
-
-// get the current active tab and extract its domain if it's an HTTP or HTTPS URL
-async function currentSite() {
-  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  try {
-    const url = new URL(tab?.url ?? '');
-    if (url.protocol !== 'http:' && url.protocol !== 'https:') return { tab, domain: null };
-    return { tab, domain: url.hostname.replace(/^www\./, '') };
-  } catch {
-    return { tab, domain: null };
-  }
+function action(text, run, primary = false) {
+  const button = el('button', { type: 'button', class: primary ? 'btn' : 'btn secondary', text });
+  button.onclick = async () => {
+    button.disabled = true;
+    try { await run(); } catch (err) { status.textContent = err.message; }
+    finally { button.disabled = false; }
+  };
+  return button;
 }
 
 async function main() {
-  const { tab, domain } = await currentSite();
-  if (!domain) {
-    siteBox.replaceChildren(el('p', { class: 'hint', text: 'Open a website (http or https) to record what you shared with it, or use History to review saved records.' }));
-    view.replaceChildren();
+  stopReview?.();
+  const tab = await chrome.tabs.get(Number(location.hash.slice(1))).catch(() => null);
+  if (!/^https?:\/\//.test(tab?.url || '')) {
+    site.textContent = 'Open a website to record a form, or open History to finish a draft.';
     return;
   }
-  const count = (await listRecords()).filter((r) => r.domain === domain).length;
-  siteBox.replaceChildren(
-    el(
-      'p',
-      { class: 'site-line' },
-      el('strong', { text: domain }),
-      el('span', { class: 'hint', text: count ? `  ${count} saved record${count === 1 ? '' : 's'}` : '  No records yet' }),
-    ),
-  );
-  showRecordView(tab, domain);
-}
+  const domain = new URL(tab.url).hostname.replace(/^www\./, '');
+  const count = (await listRecords()).filter(r => r.domain === domain).length;
+  site.textContent = domain + ' · ' + count + ' saved';
+  const pending = Object.values(await readPending()).filter(draft => draft.tabId === tab.id);
+  const live = (await Promise.all(pending.map(async draft => {
+    const here = await Promise.race([
+      chrome.tabs.sendMessage(tab.id, { type: 'present', form: draft.form },
+        { documentId: draft.documentId }).catch(() => false),
+      new Promise(resolve => setTimeout(() => resolve(false), 350))
+    ]);
+    return here ? draft : null;
+  }))).filter(Boolean).sort((a,b) => b.updatedAt.localeCompare(a.updatedAt));
 
-function showRecordView(tab, domain) {
-  const form = createRecordForm();
-  const save = el('button', { type: 'button', class: 'btn', text: 'Save record' });
-  const suggest = el('button', { type: 'button', class: 'btn secondary', text: 'Suggest from this page' });
-
-  save.addEventListener('click', async () => {
-    try {
-      await addRecord({ domain, source: 'manual', ...form.getDraft() });
+  function review(draft) {
+    stopReview?.();
+    stopReview = renderReview(view, draft, async type => {
       await main();
-      say(`Saved for ${domain}.`);
-    } catch (err) {
-      form.showMessage(err instanceof ValidationError ? err.errors.join(' ') : 'Could not save. Please try again.');
+      status.textContent = type === 'confirm' ? 'Record saved.' : type === 'discard' ? 'Draft deleted.' : '';
+    });
+  }
+  function manual() {
+    stopReview?.();
+    const form = createRecordForm();
+    view.replaceChildren(el('h2', { text: 'Record what you shared' }), form.root, action('Save record', async () => {
+      await request('addRecord', { draft: { domain, source: 'manual', ...form.getDraft() } });
+      await main();
+      status.textContent = 'Record saved.';
+    }, true));
+  }
+  async function chooseForm() {
+    const frame = { frameId: 0 };
+    let forms;
+    try { forms = await chrome.tabs.sendMessage(tab.id, { type: 'forms' }, frame); }
+    catch { status.textContent = 'Reload this website once to enable form detection.'; return; }
+    if (!forms?.length) { status.textContent = 'No available form fields on this page.'; return; }
+    async function start(form) {
+      const id = await chrome.tabs.sendMessage(tab.id, { type: 'start', form }, frame);
+      const draft = (await readPending())[id];
+      if (draft) review(draft);
+      else status.textContent = 'Could not open this form. Try again.';
     }
-  });
-
-  suggest.addEventListener('click', async () => {
-    suggest.disabled = true;
-    say('Reading field labels on this page. What you typed is not read.');
-    try {
-      const detection = await detectCandidates(tab.id);
-      say('');
-      renderReview({
-        container: view,
-        domain,
-        detection,
-        onDone: async (saved) => {
-          await main();
-          say(saved ? `Saved for ${domain}.` : '');
-        },
-      });
-    } catch {
-      say('');
-      form.showMessage('Could not read this page. Open the registration page itself, or record manually.');
-      suggest.disabled = false;
+    if (forms.length === 1) await start(forms[0].form);
+    else {
+      stopReview?.();
+      view.replaceChildren(el('h2', { text: 'Choose a form' }), ...forms.map((f,i) =>
+        action('Form ' + (i+1) + ' · ' + f.label, () => start(f.form))));
     }
-  });
-
-  view.replaceChildren(
-    el('h2', { text: 'Record what you shared' }),
-    form.root,
-    el('div', { class: 'actions' }, save, suggest),
-  );
+  }
+  if (live.length) review(live[0]); else manual();
+  site.append(el('div', { class: 'actions' },
+    ...live.map(d => action(draftTitle(d), () => review(d))),
+    action('Suggest from this page', chooseForm), action('Manual record', manual)));
 }
 
-main();
+main().catch(err => { status.textContent = err.message; });

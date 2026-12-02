@@ -1,5 +1,7 @@
 import { CONSENT_CHOICES, SOURCES } from '../shared/categories.js';
 
+import { noticeEvidence } from '../shared/notice-data.js';
+
 export const LIMITS = {
   maxCategories: 40,
   maxConsents: 20,
@@ -56,7 +58,7 @@ export function validateDraft(input) {
       categories.push(label);
     }
   }
-  if (categories.length > LIMITS.maxCategories) {
+  if (draft.source !== 'detected-confirmed' && categories.length > LIMITS.maxCategories) {
     errors.push(`Too many categories (max ${LIMITS.maxCategories}).`);
   }
 
@@ -72,7 +74,7 @@ export function validateDraft(input) {
     byType.set(type.toLowerCase(), { type, choice });
   }
   const consentChoices = [...byType.values()];
-  if (consentChoices.length > LIMITS.maxConsents) {
+  if (draft.source !== 'detected-confirmed' && consentChoices.length > LIMITS.maxConsents) {
     errors.push(`Too many consent choices (max ${LIMITS.maxConsents}).`);
   }
 
@@ -83,7 +85,20 @@ export function validateDraft(input) {
     errors.push('Note looks like personal data. Describe it without typing the value.');
   }
 
-  if (!categories.length && !consentChoices.length) {
+  const checkboxInteractions = [];
+  if (draft.source === 'detected-confirmed' && Array.isArray(draft.checkboxInteractions)) {
+    for (const item of draft.checkboxInteractions) {
+      const label = cleanLabel(item?.label);
+      if (!checkLabel(label, 'A checkbox label', errors)) continue;
+      if (item.toggled !== null && typeof item.toggled !== 'boolean') {
+        errors.push('Checkbox interaction status is invalid.');
+        continue;
+      }
+      checkboxInteractions.push({ label, toggled: item.toggled });
+    }
+  }
+  const evidence = draft.source === 'detected-confirmed' ? noticeEvidence(draft.evidence, true) : null;
+  if (!categories.length && !consentChoices.length && !checkboxInteractions.length && !evidence) {
     errors.push('Pick at least one category or consent choice.');
   }
 
@@ -94,9 +109,12 @@ export function validateDraft(input) {
     errors.push('Detected records must be confirmed by the user before saving.');
   }
 
+  const value = { domain, categories, consentChoices, source, note };
+  if (evidence) value.evidence = evidence;
+  if (checkboxInteractions.length) value.checkboxInteractions = checkboxInteractions;
   return {
     ok: errors.length === 0,
     errors: [...new Set(errors)],
-    value: { domain, categories, consentChoices, source, note },
+    value,
   };
 }

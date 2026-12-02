@@ -2,27 +2,14 @@ import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 
 
-// mock chrome.storage.local for testing
-let store = {};
-globalThis.chrome = {
-  storage: {
-    local: {
-      async get(key) {
-        return key in store ? { [key]: structuredClone(store[key]) } : {};
-      },
-      async set(obj) {
-        for (const [k, v] of Object.entries(obj)) store[k] = structuredClone(v);
-      },
-    },
-  },
-};
-
+import { installStore } from './helpers/vault.js';
+let store;
 const { addRecord, listRecords, updateRecord, deleteRecord, deleteAll, exportRecords, ValidationError } =
   await import('../extension/storage/storage.js');
 const { validateDraft, looksLikeValue } = await import('../extension/storage/validate.js');
 
-beforeEach(() => {
-  store = {};
+beforeEach(async () => {
+  store = await installStore();
 });
 
 const base = { domain: 'shop.example', categories: ['Email address', 'Date of birth'] };
@@ -130,4 +117,14 @@ test('export contains records and no extra data', async () => {
   const parsed = JSON.parse(await exportRecords());
   assert.equal(parsed.records.length, 1);
   assert.deepEqual(Object.keys(parsed).sort(), ['exportedAt', 'records']);
+});
+
+test('checkbox-only records preserve observations through edits and JSON export', async () => {
+  const interactions = [{label:'Send updates',toggled:false}, {label:'Share profile',toggled:true}];
+  const rec = await addRecord({source:'detected-confirmed',confirmedByUser:true,domain:'shop.example',
+    checkboxInteractions:interactions.map(c => ({...c, checked:true}))});
+  await updateRecord(rec.id, {domain:rec.domain,note:'Reviewed',checkboxInteractions:[]});
+  const [saved] = JSON.parse(await exportRecords()).records;
+  assert.deepEqual(saved.checkboxInteractions, interactions);
+  assert.deepEqual(saved.consentChoices, []);
 });
