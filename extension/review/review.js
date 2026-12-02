@@ -1,3 +1,4 @@
+import { noticeSection } from '../shared/notice-view.js';
 import { CATEGORIES, CONSENT_TYPES } from '../shared/categories.js';
 import { request, readPending, getDraft, listRecords } from '../shared/client.js';
 import { el } from '../shared/widgets.js';
@@ -28,10 +29,12 @@ export function renderReview(container, draft, onDone) {
   let vocabulary = builtins;
   const information = el('fieldset', {}, el('legend', { text: 'Information you shared' }));
   const choices = el('fieldset', {}, el('legend', { text: 'Checkboxes on this form' }));
+  const notices = el('div');
+  let shownEvidence;
   const status = el('p', { class: 'form-msg', role: 'status' });
   const confirm = el('button', { class: 'btn', text: 'Confirm and save' });
   const discard = el('button', { class: 'btn secondary', text: 'Delete draft' });
-  container.replaceChildren(el('h2', { text: 'Review ' + draft.domain }), information, choices,
+  container.replaceChildren(el('h2', { text: 'Review ' + draft.domain }), information, choices, notices,
     el('div', { class: 'actions' }, confirm, discard), status);
 
   function edit(key, patch) {
@@ -61,6 +64,12 @@ export function renderReview(container, draft, onDone) {
         target.append(item.row);
       }
       item.update(field, latest.edits[field.key] || {});
+    }
+    const signature = JSON.stringify(latest.evidence);
+    if (signature !== shownEvidence) {
+      const section = noticeSection(latest.evidence, 'draft', id);
+      notices.replaceChildren(...(section ? [section] : []));
+      shownEvidence = signature;
     }
     choices.hidden = !latest.fields.some(f => f.checkbox);
   }

@@ -24,10 +24,15 @@
       ],
       "js": [
         "detector/detector.js",
+        "detector/notices.js",
         "detector/tracker.js"
       ],
       "run_at": "document_start",
       "all_frames": true
     }
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://*/*"
   ]
 }

@@ -144,7 +144,10 @@ async function start() {
   const lock = el('button', { type: 'button', class: 'btn secondary small', text: 'Lock now' });
   menu.onclick = settings;
   lock.onclick = () => request('lock').then(reload);
-  document.body.prepend(el('nav', { class: 'vault-actions', 'aria-label': 'Ledger security' }, menu, lock));
+  const bar = document.querySelector('.window-bar');
+  const controls = bar.querySelector('nav') || el('nav', { class:'vault-actions', 'aria-label':'Ledger controls' });
+  controls.append(menu, lock);
+  bar.append(controls);
   let lastActivity = 0;
   function activity(event) {
     if (!event.isTrusted || Date.now() - lastActivity < 800) return;

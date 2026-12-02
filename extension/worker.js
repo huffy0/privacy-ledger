@@ -1,5 +1,5 @@
 import { addRecord, updateRecord, deleteRecord, deleteAll, listRecords, exportRecords } from './storage/storage.js';
-import { readPending, getDraft, captureDraft, editDraft, finishDraft } from './storage/pending.js';
+import { readPending, getDraft, captureDraft, editDraft, finishDraft, saveDocumentCopy } from './storage/pending.js';
 import { access, authenticate, changePassword, config, defaults, entries, lock, setSession, setup } from './storage/vault.js';
 
 let queue = Promise.resolve();
@@ -20,7 +20,8 @@ async function badge() {
 async function initialize() {
   await chrome.storage.local.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
   await chrome.storage.session.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
-  await chrome.action.setBadgeBackgroundColor({ color: '#2455a3' });
+  await chrome.action.setBadgeBackgroundColor({ color: '#59F8E8' });
+  await chrome.action.setBadgeTextColor({ color: '#000000' });
   await badge();
 }
 chrome.runtime.onInstalled.addListener(() => enqueue(async () => {
@@ -118,13 +119,14 @@ async function dispatch(m, sender) {
     if (settings.minutes) await setSession(session.secret, settings, session.views);
     return;
   }
-  if (['confirm','addRecord','updateRecord'].includes(m.type) && settings.passwordToSave) await authenticate(m.password);
+  if (settings.passwordToSave && (['confirm','addRecord','updateRecord'].includes(m.type) || (m.type === 'saveDocumentCopy' && m.kind === 'record'))) await authenticate(m.password);
   switch (m.type) {
     case 'changePassword': return changePassword(m.currentPassword, m.newPassword);
     case 'listRecords': return listRecords();
     case 'exportRecords': return exportRecords();
     case 'readPending': return readPending();
     case 'getDraft': return getDraft(m.id);
+    case 'saveDocumentCopy': return saveDocumentCopy(m.kind, m.id, m.url, m.copy);
     case 'edit': return editDraft(m.id, m.key, m.edit);
     case 'confirm':
     case 'discard': {

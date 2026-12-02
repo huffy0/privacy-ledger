@@ -40,8 +40,8 @@
     return control.value.length > 0 || control.validity.badInput;
   }
 
-  function snapshot(scope) {
-    return controls(scope).map(control => {
+  function snapshot(elements) {
+    return elements.map(control => {
       const key = id(control);
       const label = safeLabel(control, key);
       if (control.type === 'checkbox') return { key, label, checkbox: true, toggled: touched.has(control) };
@@ -57,7 +57,22 @@
     const root = host.attachShadow({ mode: 'closed' });
     const box = document.createElement('aside');
     box.setAttribute('aria-label', 'Privacy Ledger');
-    box.innerHTML = '<style>aside{box-sizing:border-box;width:min(325px,88vw);background:white;color:#17273c;border:1px solid #bcc7d5;border-radius:10px;padding:14px;box-shadow:0 3px 20px #0003;font:14px/1.45 system-ui}p{margin:5px 0 12px}button{cursor:pointer;margin-right:7px;padding:5px 8px}button:first-of-type{background:#264e87;color:white;border:1px solid #264e87;border-radius:4px}</style><strong>Privacy Ledger</strong><p role="status">This draft lists the form’s field names and shows which checkboxes you toggled.</p>';
+    box.innerHTML = `
+      <style>
+        aside { box-sizing: border-box; width: min(325px, calc(100vw - 32px)); padding: 0 12px 12px;
+          color-scheme: light; color: #000; background: #e8e8e8; border: 1px solid #000;
+          box-shadow: 3px 3px #000; font: 14px/1.45 Tahoma, Arial, sans-serif; }
+        strong { display: block; margin: 0 -12px; padding: 5px 10px; color: #59F8E8; background: #000; }
+        p { margin: 10px 0; }
+        button { font: inherit; color: #000; background: #dedede; border: 1px solid #000;
+          border-radius: 0; box-shadow: inset 1px 1px #fff, 1px 1px #000; padding: 4px 8px;
+          cursor: pointer; margin: 0 6px 4px 0; }
+        button:first-of-type, button:hover { background: #59F8E8; }
+        button:active { box-shadow: inset 1px 1px #000; }
+        button:focus-visible { outline: 2px dashed currentColor; outline-offset: 2px; }
+      </style>
+      <strong>Privacy Ledger</strong>
+      <p role="status">This draft records field names, checkbox interactions, and the observed choices for agreement boxes.</p>`;
     for (const [label, type] of [['Review now','openReview'], ['Delete draft','discard'], ['Later','dismiss']]) {
       const button = document.createElement('button');
       button.type = 'button';
@@ -82,20 +97,36 @@
     session.toast = host;
   }
 
-  function capture(scope, remind = false) {
+  function capture(scope, remind = false, submitted = false) {
     let session = sessions.get(scope);
     if (session?.done) return;
     if (!session) {
       session = { revision: 0 };
       sessions.set(scope, session);
     }
-    const fields = snapshot(scope);
-    const signature = JSON.stringify(fields);
-    if (!fields.length || signature === session.signature) return;
+    const elements = controls(scope);
+    const fields = snapshot(elements);
+    if (!session.submittedAt || submitted) {
+      const notices = globalThis.privacyLedgerNotices.collect(scope, elements, touched);
+      const fingerprint = JSON.stringify(notices);
+      if (session.noticeFingerprint !== fingerprint || submitted) {
+        session.noticeFingerprint = fingerprint;
+        session.notices = notices;
+        session.observedAt = new Date().toISOString();
+      }
+      if (submitted) session.submittedAt = session.observedAt;
+    }
+    if (submitted && !session.revision && !session.notices?.length) {
+      sessions.delete(scope);
+      return;
+    }
+    const signature = JSON.stringify([fields, session.noticeFingerprint, session.submittedAt]);
+    if ((!fields.length && !session.notices?.length) || signature === session.signature) return;
     const first = session.revision === 0;
     session.signature = signature;
     const revision = ++session.revision;
-    return send('capture', scope, { fields, revision, first }).then(reply => {
+    return send('capture', scope, { fields, revision, first, notices: session.notices,
+      observedAt: session.observedAt, submittedAt: session.submittedAt }).then(reply => {
       if (!reply?.ok) throw Error();
       if (reply.value === false) session.done = true;
       else session.draftId = reply.value;
@@ -138,7 +169,7 @@
   document.addEventListener('input', onEdit, true);
   document.addEventListener('change', onEdit, true);
   document.addEventListener('submit', event => {
-    if (sessions.has(event.target)) capture(event.target);
+    if (event.isTrusted && event.target.matches('form')) capture(event.target, false, true);
   }, true);
   document.addEventListener('reset', event => {
     if (sessions.has(event.target)) setTimeout(() => {

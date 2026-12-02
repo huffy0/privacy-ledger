@@ -1,7 +1,8 @@
 import { cleanLabel, looksLikeValue, LIMITS } from './validate.js';
 
 import { entries, openDraft, readKey, writeKey } from './vault.js';
-import { seal } from './crypto.js';
+import { attachCopy, cleanCopy, documentUrl, noticeEvidence } from '../shared/notice-data.js';
+import { seal, unseal } from './crypto.js';
 import { appendRecord, newRecord } from './storage.js';
 
 export async function readPending() {
@@ -36,9 +37,11 @@ export async function captureDraft(owner, message) {
       selected: f.selected === true };
   });
   const revision = message.revision;
+  const evidence = noticeEvidence(message);
   const snapshot = await seal(await writeKey(), ['draft', owner.id, revision],
-    { ...owner, revision, fields, updatedAt: new Date().toISOString() });
+    { ...owner, revision, fields, ...(evidence && { evidence }), updatedAt: new Date().toISOString() });
   drafts[owner.id] = { revision, snapshot };
+  if (old?.copies) drafts[owner.id].copies = old.copies;
   if (old?.edits) drafts[owner.id].edits = old.edits;
   await chrome.storage.local.set({ drafts });
   return true;
@@ -62,6 +65,39 @@ export async function editDraft(id, key, edit) {
   await chrome.storage.local.set({ drafts });
 }
 
+// Copies requested by the reviewer survive write-only captures while the ledger is locked.
+export async function saveDocumentCopy(kind, id, rawUrl, input) {
+  const url = documentUrl(rawUrl);
+  const copy = cleanCopy({ ...input, savedAt: new Date().toISOString() });
+  if (!url || !copy) throw Error('The document could not be saved.');
+  function attach(receipt) {
+    if (receipt.evidence?.notices.some(n => n.documents.some(doc => doc.url === url && doc.copy))) {
+      throw Error('This receipt already has a dated copy of the document.');
+    }
+    if (!attachCopy(receipt.evidence, url, copy)) throw Error('This document is no longer linked to the receipt.');
+  }
+  const reader = await readKey();
+  if (kind === 'draft') {
+    const drafts = await entries('drafts');
+    const entry = drafts[id];
+    if (!entry) throw Error('Reopen the receipt in History to save this copy.');
+    const draft = await openDraft(reader, id, entry);
+    attach(draft);
+    const copies = entry.copies ? await unseal(reader, ['copies', id], entry.copies) : {};
+    copies[url] = copy;
+    entry.copies = await seal(await writeKey(), ['copies', id], copies);
+    await chrome.storage.local.set({ drafts });
+  } else if (kind === 'record') {
+    const records = await entries('records');
+    if (!records[id]) throw Error('This record is no longer available.');
+    const record = await unseal(reader, ['record', id], records[id]);
+    attach(record);
+    await appendRecord(records, record);
+    await chrome.storage.local.set({ records });
+  } else throw Error('Unknown receipt.');
+  return copy.savedAt;
+}
+
 export function confirmedFields(draft) {
   const categories = [], checkboxInteractions = [];
   for (const field of draft.fields) {
@@ -72,7 +108,7 @@ export function confirmedFields(draft) {
     }
     if (edit.selected ?? field.selected) categories.push(edit.name || field.category || field.label);
   }
-  return { categories, checkboxInteractions };
+  return { categories, checkboxInteractions, evidence: draft.evidence };
 }
 
 // A single storage write moves a draft into history. All mutations run in the worker queue.

@@ -1,5 +1,7 @@
 import { createKeys, publicKey, privateKey, rewrapPrivateKey, verifyPassword, seal, unseal } from './crypto.js';
 
+import { attachCopy } from '../shared/notice-data.js';
+
 export const defaults = { minutes: 5, passwordToSave: false };
 export async function config() { return (await chrome.storage.local.get('vault')).vault; }
 export async function entries(name) { return (await chrome.storage.local.get(name))[name] || {}; }
@@ -61,6 +63,10 @@ export function cleanEdits(fields, edits = {}) {
 export async function openDraft(key, id, entry) {
   const snapshot = await unseal(key, ['draft', id, entry.revision], entry.snapshot);
   const edits = entry.edits ? await unseal(key, ['edits', id], entry.edits) : {};
+  if (entry.copies) {
+    const copies = await unseal(key, ['copies', id], entry.copies);
+    for (const [url, copy] of Object.entries(copies)) attachCopy(snapshot.evidence, url, copy);
+  }
   return { ...snapshot, edits: cleanEdits(snapshot.fields, edits) };
 }
 

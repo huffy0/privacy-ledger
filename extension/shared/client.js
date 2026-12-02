@@ -10,7 +10,7 @@ export function passwordPrompt(title) {
     const dialog = el('dialog');
     const input = el('input', { type: 'password', autocomplete: 'current-password', required: true });
     const cancel = el('button', { type: 'button', class: 'btn secondary', text: 'Cancel' });
-    const form = el('form', {}, el('h2', { text: title }), el('label', {}, 'Ledger password', input),
+    const form = el('form', {class:'vault-form'}, el('h2', { text: title }), el('label', {}, 'Ledger password', input),
       el('div', { class: 'actions' }, el('button', { class: 'btn', text: 'Continue' }), cancel));
     function done(value) { input.value = ''; dialog.close(); dialog.remove(); resolve(value); }
     form.onsubmit = event => { event.preventDefault(); done(input.value); };
@@ -23,7 +23,7 @@ export function passwordPrompt(title) {
   });
 }
 export async function request(type, args = {}) {
-  if (['confirm', 'addRecord', 'updateRecord'].includes(type)) {
+  if (['confirm', 'addRecord', 'updateRecord'].includes(type) || (type === 'saveDocumentCopy' && args.kind === 'record')) {
     const state = await message('state');
     if (state.settings.passwordToSave) {
       const password = await passwordPrompt('Confirm this save');

@@ -1,5 +1,7 @@
 import { CONSENT_CHOICES, SOURCES } from '../shared/categories.js';
 
+import { noticeEvidence } from '../shared/notice-data.js';
+
 export const LIMITS = {
   maxCategories: 40,
   maxConsents: 20,
@@ -95,7 +97,8 @@ export function validateDraft(input) {
       checkboxInteractions.push({ label, toggled: item.toggled });
     }
   }
-  if (!categories.length && !consentChoices.length && !checkboxInteractions.length) {
+  const evidence = draft.source === 'detected-confirmed' ? noticeEvidence(draft.evidence, true) : null;
+  if (!categories.length && !consentChoices.length && !checkboxInteractions.length && !evidence) {
     errors.push('Pick at least one category or consent choice.');
   }
 
@@ -107,6 +110,7 @@ export function validateDraft(input) {
   }
 
   const value = { domain, categories, consentChoices, source, note };
+  if (evidence) value.evidence = evidence;
   if (checkboxInteractions.length) value.checkboxInteractions = checkboxInteractions;
   return {
     ok: errors.length === 0,

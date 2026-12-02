@@ -1,3 +1,4 @@
+import { noticeSection } from '../shared/notice-view.js';
 
 import { listRecords, exportRecords, request } from '../shared/client.js';
 import { interactionStatus } from '../shared/categories.js';
@@ -37,9 +38,9 @@ function matches(rec, q) {
 
 function interactionList(rec) {
   if (!rec.checkboxInteractions?.length) return null;
-  return el('section', {}, el('h3', { text: 'Checkboxes on this form' }),
-    el('ul', { class: 'consents' }, rec.checkboxInteractions.map(c =>
-      el('li', { text: c.label + ' · ' + interactionStatus(c.toggled) }))));
+  return el('fieldset', {}, el('legend', { text: 'Checkboxes on this form' }),
+    el('ul', { class: 'history-checks' }, rec.checkboxInteractions.map(c =>
+      el('li', {}, el('span', {text:c.label}), el('small', {class:'tag', text:interactionStatus(c.toggled)})))));
 }
 
 function recordCard(rec) {
@@ -85,6 +86,7 @@ function recordCard(rec) {
     rec.categories.length ? el('ul', { class: 'pills', 'aria-label': 'Information shared' }, rec.categories.map((c) => el('li', { text: c }))) : null,
     rec.consentChoices.length ? el('ul', { class: 'consents', 'aria-label': 'Consent choices' }, rec.consentChoices.map((c) => el('li', { text: `${c.type}: ${c.choice}` }))) : null,
     interactionList(rec),
+    noticeSection(rec.evidence, 'record', rec.id),
     rec.note ? el('p', { class: 'note', text: `Note: ${rec.note}` }) : null,
     actions,
   );
@@ -116,6 +118,7 @@ function editCard(rec) {
     el('label', { class: 'row' }, el('span', { text: 'Website' }), domainInput),
     form.root,
     interactionList(rec),
+    noticeSection(rec.evidence, 'record', rec.id),
     el('div', { class: 'actions' }, save, cancel),
   );
 }

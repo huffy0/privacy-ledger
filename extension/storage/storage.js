@@ -58,7 +58,7 @@ export function updateRecord(id, draft) {
     const records = await entries('records');
     if (!Object.hasOwn(records, id)) throw Error('Record not found.');
     const existing = await unseal(await readKey(), ['record', id], records[id]);
-    const value = checked({ ...draft, checkboxInteractions: existing.checkboxInteractions,
+    const value = checked({ ...draft, evidence: existing.evidence, checkboxInteractions: existing.checkboxInteractions,
       source: existing.source, confirmedByUser: true });
     const record = { ...existing, ...value, updatedAt: new Date().toISOString() };
     await appendRecord(records, record);

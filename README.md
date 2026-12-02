@@ -16,6 +16,14 @@ Accounts pile up. After a data breach notice, most people cannot say what they o
 - Every saved record is created or confirmed by the user.
 - Users can view, edit, and delete any record.
 
+## Terms and notices
+
+The review and History show the original agreement wording, linked documents and dated inline text alongside the form record. For recognized English-language consent checkboxes, the receipt shows the first observed state, any user toggle and the last observed state. When Chrome emits a native form submit event, the receipt preserves the wording and states at that event. Missing submission evidence stays marked “Submission not observed,” including abandoned forms and drafts confirmed before submitting. A submit event alone cannot verify server acceptance.
+
+Requirement labels identify a native required checkbox, an accessibility declaration, or explicit required/optional wording. Other agreement controls show “Requirement unclear.” Notices without an associated control appear separately. Ordinary checkboxes retain interaction-only tracking.
+
+External links are saved automatically. **Save document copy** retrieves a dated HTML text, plain text, or PDF copy on request. The fetch omits cookies and the referrer. Chrome may ask you to grant access to the document’s site, and documents behind a login may be unavailable. Cached document copies and agreement observations are encrypted with the receipt. Downloads and readable exports are unencrypted. Inline excerpts are marked when shortened. The detector currently works with native checkboxes and identifiable form-associated notices.
+
 ## Password and lock settings
 
 Create your password once in the setup screen. Setup encrypts existing drafts and confirmed records together and enables automatic capture. Keep the password somewhere safe. To change it later, open **Settings → Change password**, enter your current password, and enter the new one twice. All open ledger views lock after the change. Your drafts and confirmed records open with the new password. There is no recovery key.
