@@ -10,7 +10,8 @@
   "permissions": [
     "storage",
     "activeTab",
-    "alarms"
+    "alarms",
+    "scripting"
   ],
   "background": {
     "service_worker": "worker.js",

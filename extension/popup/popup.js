@@ -1,6 +1,7 @@
 import { listRecords, readPending, request } from '../shared/client.js';
 import { createRecordForm, el } from '../shared/widgets.js';
 import { renderReview, draftTitle } from '../review/review.js';
+import { renderPolicy } from '../policy/policy-view.js';
 
 const site = document.getElementById('site');
 const view = document.getElementById('view');
@@ -53,6 +54,11 @@ async function main() {
       status.textContent = 'Record saved.';
     }, true));
   }
+  function summarize() {
+    stopReview?.();
+    stopReview = undefined;
+    return renderPolicy({ container: view, tab, onDone: () => main() });
+  }
   async function chooseForm() {
     const frame = { frameId: 0 };
     let forms;
@@ -75,7 +81,8 @@ async function main() {
   if (live.length) review(live[0]); else manual();
   site.append(el('div', { class: 'actions' },
     ...live.map(d => action(draftTitle(d), () => review(d))),
-    action('Suggest from this page', chooseForm), action('Manual record', manual)));
+    action('Suggest from this page', chooseForm), action('Manual record', manual),
+    action('Summarize policy (AI)', summarize)));
 }
 
 main().catch(err => { status.textContent = err.message; });
