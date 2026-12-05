@@ -1,0 +1,6 @@
+policy,topic,ground_truth,ai_status,all_quotes_verified,summary_accurate,notes,run
+sample-policy.html,Purposes for data use,found,,,,,1
+sample-policy.html,Shared data recipients,found,,,,,1
+sample-policy.html,Retention after account closure,not_stated,,,,Deliberate gap: the policy says nothing about retention,1
+sample-policy.html,User controls and rights,found,,,,,1
+sample-policy.html,Procedures for making requests,found,,,,,1
