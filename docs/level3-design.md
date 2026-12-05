@@ -24,6 +24,7 @@ The extension does not contact any AI service. It prepares a prompt, the user ta
 
 | Decision | Reason |
 |---|---|
+| No network request for Level 3. The user copies and pastes the prompt themselves | No API key, no new host permission. The user decides whether and where the text goes |
 | Prompt holds only the fixed rules and the policy text | Saved records, form entries and the website name are never included |
 | Page text is read only when the user clicks | No automatic reading of pages |
 | Nothing is stored | No key, no results and no history, so there is no new stored data |
@@ -46,4 +47,4 @@ Evaluation uses evaluation/level3-ground-truth-template.csv with the sample poli
 - Long policies are cut at 100,000 characters, because chat websites can refuse very long pastes.
 - Two extra steps make this slower than an automatic version. A real product could call an AI service directly, but that needs a key or a server run by the team.
 - Policy text leaves the browser when the user pastes it into ChatGPT. Policies are public documents, but the user's own ChatGPT settings then apply. A temporary chat avoids saving the conversation if the account offers one.
-- Text on some pages may not be captured by "Use text from this page". Pasting always works, Summaries describe what a policy says not whether the practices are lawful or good.
+- Summaries describe what a policy says, not whether the practices are lawful or good.
