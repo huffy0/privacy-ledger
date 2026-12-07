@@ -5,6 +5,8 @@ import { makeVerifier, normalizeForMatch } from '../extension/policy/verify.js';
 import {
   ReplyError,
   MAX_CHARS,
+  MAX_QUOTE_CHARS,
+  MIN_CHARS,
   buildPrompt,
   checkReply,
   countVerdicts,
@@ -102,7 +104,7 @@ test('verifies quotes and marks topics', () => {
   const verdicts = Object.fromEntries(result.topics.map((t) => [t.id, t.verdict]));
   assert.deepEqual(verdicts, { purposes: 'verified', recipients: 'verified', retention: 'not_stated', rights: 'verified', requests: 'verified' });
   assert.deepEqual(result.topics.find((t) => t.id === 'retention').quotes, []);
-  assert.deepEqual(countVerdicts(result.topics), { found: 4, verified: 4, unverified: 0, notStated: 1 });
+  assert.deepEqual(countVerdicts(result.topics), { found: 4, verified: 4, unverified: 0, notStated: 1, invalid: 0 });
 });
 
 test('an invented quote makes the topic unverified', () => {
@@ -135,6 +137,80 @@ test('the pasted answer is untrusted: extra fields dropped, lengths capped, max 
   assert.equal('html' in purposes, false);
 });
 
+const replyWith = (change) =>
+  JSON.stringify({ topics: goodTopics.map((t) => (t.id === 'retention' ? { ...t, ...change } : t)) });
+const retentionOf = (reply) => checkReply({ policyText: POLICY, reply }).topics.find((t) => t.id === 'retention');
+
+test('a topic with a missing or unknown status is rejected, not treated as not stated', () => {
+  for (const status of [undefined, null, '', 'maybe', 'FOUND?', 5]) {
+    const t = retentionOf(replyWith({ status, summary: 'We retain data forever.' }));
+    assert.equal(t.verdict, 'invalid', String(status));
+    assert.equal(t.summary.includes('retain data forever'), false, 'the supplied text is not shown');
+  }
+  const ok = retentionOf(replyWith({ status: ' Not_Stated ', summary: 'The text does not say.' }));
+  assert.equal(ok.verdict, 'not_stated');
+});
+
+test('duplicate topic ids are rejected instead of the first one winning', () => {
+  const topics = [...goodTopics, { id: 'retention', status: 'found', summary: 'Kept forever.', quotes: ['x'.repeat(20)] }];
+  const result = checkReply({ policyText: POLICY, reply: JSON.stringify({ topics }) });
+  assert.equal(result.topics.find((t) => t.id === 'retention').verdict, 'invalid');
+  assert.equal(countVerdicts(result.topics).invalid, 1);
+});
+
+test('non-text summaries and malformed quote lists are rejected', () => {
+  assert.equal(retentionOf(replyWith({ status: 'found', summary: { a: 1 }, quotes: ['to process and deliver your orders'] })).verdict, 'invalid');
+  assert.equal(retentionOf(replyWith({ status: 'found', summary: 'ok', quotes: 'to process and deliver your orders' })).verdict, 'invalid');
+  assert.equal(retentionOf(replyWith({ status: 'found', summary: 'ok', quotes: ['to process and deliver your orders', 42] })).verdict, 'invalid');
+  assert.equal(retentionOf(replyWith({ status: 'found', summary: 'ok', quotes: undefined })).verdict, 'invalid');
+  assert.equal(retentionOf(replyWith({ status: 'found', summary: 'ok', quotes: [] })).verdict, 'unverified');
+});
+
+test('invalid topics are not counted as found, and an answer of only invalid topics is a format error', () => {
+  const counts = countVerdicts(checkReply({ policyText: POLICY, reply: replyWith({ status: 'maybe' }) }).topics);
+  assert.deepEqual(counts, { found: 4, verified: 4, unverified: 0, notStated: 0, invalid: 1 });
+  const allBad = JSON.stringify({ topics: TOPICS.map((t) => ({ id: t.id, summary: 'x' })) });
+  assert.throws(() => checkReply({ policyText: POLICY, reply: allBad }), (e) => e.code === 'bad_format');
+});
+
+test('quote length: the prompt limit and the checker agree', () => {
+  assert.ok(buildPrompt(POLICY).includes(`at most ${MAX_QUOTE_CHARS} characters`));
+  const long = 'We keep this record. ' + 'More words about records. '.repeat(20);
+  const text = POLICY + ' ' + long;
+  const exact = text.slice(POLICY.length + 1, POLICY.length + 1 + MAX_QUOTE_CHARS);
+  const over = text.slice(POLICY.length + 1, POLICY.length + 1 + MAX_QUOTE_CHARS + 1);
+  assert.ok(exact.length === MAX_QUOTE_CHARS && over.length === MAX_QUOTE_CHARS + 1);
+  const run = (quote) =>
+    checkReply({ policyText: text, reply: replyWith({ status: 'found', summary: 'ok', quotes: [quote] }) }).topics.find((t) => t.id === 'retention');
+  assert.equal(run(exact.trim()).quotes[0].verified, true);
+  const tooLong = run(over.trim());
+  assert.equal(tooLong.quotes[0].tooLong, true);
+  assert.equal(tooLong.quotes[0].verified, false);
+  assert.equal(tooLong.verdict, 'unverified');
+  assert.ok(MIN_CHARS === 200);
+});
+
+test('results scoped to the analyzed excerpt when the policy is cut', () => {
+  const longPolicy = POLICY + ' padding'.repeat(MAX_CHARS);
+  const result = checkReply({ policyText: longPolicy, reply: goodReply });
+  assert.equal(result.meta.truncated, true);
+  assert.equal(result.meta.charsChecked, MAX_CHARS);
+  const text = formatResultsText(result);
+  assert.ok(text.includes('Only the first 100,000 characters'));
+  assert.equal(checkReply({ policyText: POLICY, reply: goodReply }).meta.truncated, false);
+  assert.equal(formatResultsText(checkReply({ policyText: POLICY, reply: goodReply })).includes('Only the first'), false);
+});
+
+test('a quote after the cut is not matched', () => {
+  const tail = 'We delete records ninety days after you close your account.';
+  const longPolicy = POLICY + ' padding'.repeat(MAX_CHARS) + ' ' + tail;
+  const t = checkReply({
+    policyText: longPolicy,
+    reply: replyWith({ status: 'found', summary: 'Deleted after 90 days.', quotes: ['We delete records ninety days after you close your account'] }),
+  }).topics.find((x) => x.id === 'retention');
+  assert.equal(t.verdict, 'unverified');
+});
+
 test('friendly errors for bad input', () => {
   const run = (policyText, reply) => () => checkReply({ policyText, reply });
   assert.throws(run('too short', goodReply), (e) => e instanceof ReplyError && e.code === 'too_short');
@@ -148,9 +224,10 @@ test('friendly errors for bad input', () => {
 test('results text lists topics, verdicts and quotes', () => {
   const text = formatResultsText(checkReply({ policyText: POLICY, reply: goodReply }));
   assert.ok(text.includes('pasted ChatGPT answer'));
-  assert.ok(text.includes('Purposes for data use: Found, quote verified'));
-  assert.ok(text.includes('Retention after account closure: Not stated in the text'));
-  assert.ok(text.includes('Quote (verified): to process and deliver your orders'));
+  assert.ok(text.includes('AI-written summary, not checked for accuracy'));
+  assert.ok(text.includes('Purposes for data use: Quote matched'));
+  assert.ok(text.includes('Retention after account closure: Not stated in the analyzed text'));
+  assert.ok(text.includes('Quote (matched): to process and deliver your orders'));
 });
 
 test('no network or storage calls anywhere in the Level 3 logic', async () => {
