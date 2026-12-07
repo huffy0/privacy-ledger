@@ -1,16 +1,20 @@
 import {
   ReplyError,
   MAX_CHARS,
+  MAX_QUOTE_CHARS,
+  MIN_CHARS,
+  SUMMARY_NOTE,
   VERDICT_LABEL,
   buildPrompt,
   checkReply,
   countVerdicts,
   formatResultsText,
   prepareText,
+  truncationNote,
 } from './prompt.js';
 import { el } from '../shared/widgets.js';
 
-const BADGE_CLASS = { verified: 'ok', unverified: 'warn', not_stated: 'none', not_reported: 'none' };
+const BADGE_CLASS = { verified: 'ok', unverified: 'warn', not_stated: 'none', not_reported: 'none', invalid: 'warn' };
 
 function button(text, cls, onClick) {
   const b = el('button', { type: 'button', class: cls, text });
@@ -18,30 +22,47 @@ function button(text, cls, onClick) {
   return b;
 }
 
-// read the text of the current page, if any, using a content script. This is used to pre-fill the policy text box
+
+// read the text of the page, or the selected text if any, in the given tab. Returns an object with the text and a boolean indicating whether it was selected. If there is no text returns an empty string and false.
 async function readPageText(tabId) {
   const [injection] = await chrome.scripting.executeScript({
     target: { tabId },
-    func: () => (document.body ? document.body.innerText : ''),
+    func: () => {
+      const selected = String(window.getSelection ? window.getSelection() : '').trim();
+      if (selected) return { text: selected, selected: true };
+      return { text: document.body ? document.body.innerText : '', selected: false };
+    },
   });
-  return typeof injection?.result === 'string' ? injection.result : '';
+  const result = injection?.result;
+  return result && typeof result.text === 'string' ? result : { text: '', selected: false };
 }
 
 function topicCard(topic) {
+  const checked = topic.verdict === 'verified' || topic.verdict === 'unverified';
+  const warning =
+    topic.verdict !== 'unverified'
+      ? null
+      : topic.quotes.length === 0
+        ? 'No quote was given for this summary, so nothing could be matched.'
+        : 'A quote was not matched in the text, so treat this summary as unconfirmed.';
   return el(
     'article',
     { class: 'topic' },
     el('h3', {}, topic.label, ' ', el('span', { class: `badge ${BADGE_CLASS[topic.verdict]}`, text: VERDICT_LABEL[topic.verdict] })),
-    el('p', { class: 'summary', text: topic.summary }),
-    topic.verdict === 'unverified'
-      ? el('p', { class: 'warn-text', text: 'A quote was not found in the text, so treat this summary as unconfirmed.' })
-      : null,
+    el('p', { class: 'summary' }, checked ? el('small', { class: 'ai-tag', text: `${SUMMARY_NOTE}: ` }) : null, topic.summary),
+    warning ? el('p', { class: 'warn-text', text: warning }) : null,
     topic.quotes.map((q) =>
       el(
         'blockquote',
         { class: q.verified ? 'quote' : 'quote missing' },
         q.text,
-        el('small', { text: q.verified ? 'Found in the text' : 'Not found in the text' }),
+        el('small', {
+          text: q.tooLong
+            ? `Over ${MAX_QUOTE_CHARS} characters, not matched`
+            : q.verified
+              ? 'Matched in the text'
+              : 'Not matched in the text',
+        }),
       ),
     ),
   );
@@ -64,28 +85,44 @@ export async function renderPolicy({ container, tab, onDone }) {
         ? `${n.toLocaleString()} characters. Only the first ${MAX_CHARS.toLocaleString()} will be used.`
         : `${n.toLocaleString()} characters`;
   };
+
+  function clearForNewSource() {
+    copiedText = null;
+    promptBox.value = '';
+    promptDetails.open = false;
+    replyBox.value = '';
+    results.replaceChildren();
+    message.textContent = '';
+    status.textContent = '';
+  }
   textarea.addEventListener('input', () => {
     updateCount();
-    copiedText = null;
+    scope.textContent = '';
+    clearForNewSource();
   });
 
+  const scope = el('p', { class: 'hint' });
   const message = el('p', { class: 'form-msg', role: 'alert' });
   const status = el('p', { class: 'hint', role: 'status' });
   const results = el('div', { class: 'results', 'aria-live': 'polite' });
 
-  const loadBtn = button('Use text from this page', 'btn secondary small', async () => {
+  const loadBtn = button('Use selected text, or this page', 'btn secondary small', async () => {
     message.textContent = '';
     try {
-      textarea.value = await readPageText(tab.id);
-      copiedText = null;
+      const page = await readPageText(tab.id);
+      textarea.value = page.text;
+      clearForNewSource();
       updateCount();
+      scope.textContent = page.selected
+        ? 'Loaded the text you selected on the page. Check it before you copy the prompt.'
+        : 'Loaded the whole page. Delete anything that is not part of the policy, such as names, order numbers or account details, before you copy the prompt.';
       if (!textarea.value.trim()) message.textContent = 'No text was found on this page.';
     } catch {
       message.textContent = 'Could not read this page. Paste the text instead.';
     }
   });
 
-  // step 2: build a prompt for ChatGPT and copy it to the clipboard. If that fails, show the prompt in a box for manual copying
+  // step 2: copy the prompt for ChatGPT, and show a link to open ChatGPT in a new tab. If the copy fails, show the prompt in a textarea for manual copy.
   const promptBox = el('textarea', { rows: 6, readonly: true, spellcheck: 'false', 'aria-label': 'Full prompt' });
   const promptDetails = el('details', {}, el('summary', { text: 'Show the full prompt' }), promptBox);
   const chatLink = el('a', { href: 'https://chatgpt.com/', target: '_blank', rel: 'noopener', text: 'Open ChatGPT' });
@@ -94,12 +131,12 @@ export async function renderPolicy({ container, tab, onDone }) {
     message.textContent = '';
     status.textContent = '';
     const { text, truncated } = prepareText(textarea.value);
-    if (text.length < 200) {
-      message.textContent = 'That text is too short to be a privacy policy. Load or paste the full policy.';
+    if (text.length < MIN_CHARS) {
+      message.textContent = `That text is too short to be a privacy policy (under ${MIN_CHARS} characters). Load or paste the full policy.`;
       return;
     }
     const prompt = buildPrompt(text);
-    copiedText = text;
+    copiedText = textarea.value;
     promptBox.value = prompt;
     try {
       await navigator.clipboard.writeText(prompt);
@@ -130,13 +167,17 @@ export async function renderPolicy({ container, tab, onDone }) {
         status.textContent = 'Could not copy.';
       }
     });
+    const tally =
+      `${counts.found} of 5 topics found, ${counts.verified} with every quote matched.` +
+      (counts.invalid ? ` ${counts.invalid} could not be used.` : '');
     results.replaceChildren(
       ...[
-        el('p', { class: 'tally', text: `${counts.found} of 5 topics found, ${counts.verified} with every quote verified.` }),
+        el('p', { class: 'tally', text: tally }),
+        result.meta.truncated ? el('p', { class: 'warn-text', text: truncationNote() }) : null,
         ...result.topics.map(topicCard),
         el('p', {
           class: 'hint',
-          text: 'AI summary that you pasted in. It can miss things or be wrong, so check each quote. Not legal advice. Results are not saved.',
+          text: 'AI answer that you pasted in. Only its quotes were matched against the policy text. A summary can still be wrong or miss things, so read the quotes yourself. Not legal advice. Results are not saved.',
         }),
         copy,
       ].filter(Boolean),
@@ -147,8 +188,12 @@ export async function renderPolicy({ container, tab, onDone }) {
     message.textContent = '';
     status.textContent = '';
     results.replaceChildren();
+    if (copiedText === null) {
+      message.textContent = "Copy the prompt for this policy text first, then paste ChatGPT's answer here.";
+      return;
+    }
     try {
-      showResults(checkReply({ policyText: copiedText ?? textarea.value, reply: replyBox.value }));
+      showResults(checkReply({ policyText: copiedText, reply: replyBox.value }));
     } catch (err) {
       message.textContent = err instanceof ReplyError ? err.message : 'Something went wrong. Please try again.';
     }
@@ -162,9 +207,14 @@ export async function renderPolicy({ container, tab, onDone }) {
       text: 'This extension sends nothing anywhere. It builds a prompt that you copy into ChatGPT yourself, then checks the answer you paste back against the policy text. Your saved records and form entries are never part of the prompt.',
     }),
     el('h3', { text: '1. Policy text' }),
+    el('p', {
+      class: 'hint',
+      text: 'Select just the policy on the page first, or paste it. Whatever is in this box is what goes into the prompt, so remove anything that is not the policy.',
+    }),
     el('div', { class: 'actions' }, loadBtn),
     textarea,
     count,
+    scope,
     el('h3', { text: '2. Ask ChatGPT' }),
     el('p', { class: 'hint', text: 'Tip: use a temporary chat if your ChatGPT account offers one.' }),
     el('div', { class: 'actions' }, copyBtn, chatLink),
