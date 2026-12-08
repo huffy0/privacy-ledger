@@ -2,6 +2,7 @@ import { listRecords, readPending, request } from '../shared/client.js';
 import { createRecordForm, el } from '../shared/widgets.js';
 import { renderReview, draftTitle } from '../review/review.js';
 import { renderPolicy } from '../policy/policy-view.js';
+import { EMPTY_STATE } from '../shared/intro-text.js';
 
 const site = document.getElementById('site');
 const view = document.getElementById('view');
@@ -22,7 +23,9 @@ async function main() {
   stopReview?.();
   const tab = await chrome.tabs.get(Number(location.hash.slice(1))).catch(() => null);
   if (!/^https?:\/\//.test(tab?.url || '')) {
-    site.textContent = 'Open a website to record a form, or open History to finish a draft.';
+    view.replaceChildren();
+    status.textContent = '';
+    site.replaceChildren(...EMPTY_STATE.map(text => el('p', { text })));
     return;
   }
   const domain = new URL(tab.url).hostname.replace(/^www\./, '');
@@ -85,4 +88,7 @@ async function main() {
     action('Summarize policy (AI)', summarize)));
 }
 
-main().catch(err => { status.textContent = err.message; });
+const show = () => main().catch(err => { status.textContent = err.message; });
+show();
+// The toolbar icon reuses this window and only changes the hash to point at another tab.
+window.addEventListener('hashchange', show);
