@@ -1,3 +1,4 @@
+import { revisitSection } from '../shared/calendar.js';
 import { noticeSection } from '../shared/notice-view.js';
 import { CATEGORIES, CONSENT_TYPES } from '../shared/categories.js';
 import { request, readPending, getDraft, listRecords } from '../shared/client.js';
@@ -30,11 +31,17 @@ export function renderReview(container, draft, onDone) {
   const information = el('fieldset', {}, el('legend', { text: 'Information you shared' }));
   const choices = el('fieldset', {}, el('legend', { text: 'Checkboxes on this form' }));
   const notices = el('div');
-  let shownEvidence;
+  let shownEvidence, currentDraft = draft;
+  const reminder = revisitSection(() => ({
+    domain: currentDraft.domain,
+    evidence: currentDraft.evidence,
+    categories: currentDraft.fields.filter(field => !field.checkbox && (currentDraft.edits[field.key]?.selected ?? field.selected))
+      .map(field => currentDraft.edits[field.key]?.name || field.category || field.label)
+  }));
   const status = el('p', { class: 'form-msg', role: 'status' });
   const confirm = el('button', { class: 'btn', text: 'Confirm and save' });
   const discard = el('button', { class: 'btn secondary', text: 'Delete draft' });
-  container.replaceChildren(el('h2', { text: 'Review ' + draft.domain }), information, choices, notices,
+  container.replaceChildren(el('h2', { text: 'Review ' + draft.domain }), information, choices, notices, reminder,
     el('div', { class: 'actions' }, confirm, discard), status);
 
   function edit(key, patch) {
@@ -50,6 +57,7 @@ export function renderReview(container, draft, onDone) {
 
   function refresh(latest) {
     if (!latest) { stop(); onDone(); return; }
+    currentDraft = latest;
     const keys = new Set(latest.fields.map(f => f.key));
     for (const [key, item] of rows) {
       if (!keys.has(key)) { item.row.remove(); rows.delete(key); }

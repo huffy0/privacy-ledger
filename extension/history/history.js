@@ -1,3 +1,4 @@
+import { revisitSection } from '../shared/calendar.js';
 import { noticeSection } from '../shared/notice-view.js';
 
 import { listRecords, exportRecords, request } from '../shared/client.js';
@@ -87,6 +88,7 @@ function recordCard(rec) {
     rec.consentChoices.length ? el('ul', { class: 'consents', 'aria-label': 'Consent choices' }, rec.consentChoices.map((c) => el('li', { text: `${c.type}: ${c.choice}` }))) : null,
     interactionList(rec),
     noticeSection(rec.evidence, 'record', rec.id),
+    revisitSection(() => rec),
     rec.note ? el('p', { class: 'note', text: `Note: ${rec.note}` }) : null,
     actions,
   );

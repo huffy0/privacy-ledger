@@ -1,10 +1,6 @@
-// Level 3 (copy and paste version). 
-
-
 import { TOPICS } from './topics.js';
 import { makeVerifier } from './verify.js';
 
-// the minimum and maximum number of characters in the policy text that can be analyzed
 export const MIN_CHARS = 200;
 export const MAX_CHARS = 100000;
 export const MAX_QUOTE_CHARS = 300;

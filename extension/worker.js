@@ -110,7 +110,7 @@ async function dispatch(m, sender) {
   if (m.type === 'settings') {
     if (![0,1,5,15,30].includes(m.minutes) || typeof m.passwordToSave !== 'boolean') throw Error('Invalid lock settings.');
     if (settings.passwordToSave && !m.passwordToSave) await authenticate(m.password);
-    const updated = { minutes: m.minutes, passwordToSave: m.passwordToSave };
+    const updated = { minutes: m.minutes, passwordToSave: m.passwordToSave, localAI: m.localAI === true };
     await chrome.storage.local.set({ vault: { ...vault, settings: updated } });
     await setSession(session.secret, updated, session.views);
     return;
@@ -127,7 +127,12 @@ async function dispatch(m, sender) {
     case 'exportRecords': return exportRecords();
     case 'readPending': return readPending();
     case 'getDraft': return getDraft(m.id);
-    case 'saveDocumentCopy': return saveDocumentCopy(m.kind, m.id, m.url, m.copy);
+    case 'saveDocumentCopy': {
+      if (m.expectedSavedAt && !settings.localAI) throw Error('Enable local AI in Settings first.');
+      const copy = { ...m.copy };
+      if (!settings.localAI) delete copy.takeaways;
+      return saveDocumentCopy(m.kind, m.id, m.url, copy, m.expectedSavedAt);
+    }
     case 'edit': return editDraft(m.id, m.key, m.edit);
     case 'confirm':
     case 'discard': {

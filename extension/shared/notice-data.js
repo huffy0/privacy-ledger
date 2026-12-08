@@ -10,15 +10,24 @@ export function documentUrl(raw) {
 }
 const timestamp = value => typeof value === 'string' && Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null;
 const short = (value, limit) => typeof value === 'string' ? value.trim().slice(0,limit) : '';
+export function documentKey(doc) {
+  return doc.url || (doc.inline?.text ? JSON.stringify([doc.title, doc.inline.text, doc.inline.partial === true]) : '');
+}
+
+export function validTakeaways(value) {
+  return Array.isArray(value) && value.length >= 1 && value.length <= 3 &&
+    value.every(line => typeof line === 'string' && line.trim() && line.length <= 1200);
+}
 export function cleanCopy(copy) {
   const savedAt = timestamp(copy?.savedAt);
+  const ai = validTakeaways(copy?.takeaways) ? { takeaways: [...copy.takeaways] } : {};
   if (!savedAt) return null;
   if (copy.format === 'pdf' && typeof copy.data === 'string' && copy.data.length <= 1400000 &&
     copy.data.startsWith('JVBERi0') && /^[A-Za-z0-9+/]+=*$/.test(copy.data)) {
-    return { format: 'pdf', data: copy.data, savedAt };
+    return { format: 'pdf', data: copy.data, savedAt, ...ai };
   }
   if (copy.format !== 'text' || typeof copy.text !== 'string' || copy.text.length > 300000 || !copy.text.trim()) return null;
-  return { format:'text', text:copy.text, savedAt };
+  return { format:'text', text:copy.text, savedAt, ...ai, ...(copy.partial === true && { partial: true }) };
 }
 export function noticeEvidence(raw, includeCopies = false) {
   if (!raw || !Array.isArray(raw.notices) || !timestamp(raw.observedAt)) return null;
@@ -55,7 +64,7 @@ export function noticeEvidence(raw, includeCopies = false) {
 export function attachCopy(evidence, url, copy) {
   let found = false;
   for (const notice of evidence?.notices || []) {
-    for (const doc of notice.documents) if (url && doc.url === url) { doc.copy = copy; found = true; }
+    for (const doc of notice.documents) if (url && documentKey(doc) === url) { doc.copy = copy; found = true; }
   }
   return found;
 }

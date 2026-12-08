@@ -1,6 +1,8 @@
+import { takeawayView } from './takeaway-view.js';
+import { enableMessage, localAIEnabled } from '../policy/local-ai.js';
 import { el } from './widgets.js';
 import { request } from './client.js';
-import { documentUrl } from './notice-data.js';
+import { documentKey, documentUrl } from './notice-data.js';
 import { fetchCopy } from './document-copy.js';
 
 const requirements = { native:'Required by the form', aria:'Marked required for assistive technology',
@@ -26,35 +28,53 @@ function documentItem(doc, kind, id, observedAt) {
     } else {
       node.append(el('details',{},el('summary',{text:caption}),el('pre',{class:'notice-copy',text:copy.text})));
     }
-    return node;
   }
-  if (!url) { node.append(el('p',{class:'hint',text:'Document link unavailable.'})); return node; }
-  const status = el('span',{class:'hint',role:'status',text:'Link only'});
-  const save = el('button',{type:'button',class:'btn secondary small',text:'Save document copy'});
-  let needsAccess = false;
+  if (!documentKey(doc)) { node.append(el('p',{class:'hint',text:'Document link unavailable.'})); return node; }
+  let source = doc.copy || (doc.inline && { format: 'text', ...doc.inline });
+  let loading, needsAccess = false;
+  const status = el('span', { class: 'hint', role: 'status', text: doc.copy && !doc.copy.takeaways ? 'Original saved without key takeaways.' : (!source ? 'Link only' : '') });
+  const save = el('button', { type: 'button', class: 'btn secondary small',
+    text: doc.copy ? 'Save key takeaways' : 'Save document copy' });
+  async function load() {
+    if (source) return source;
+    if (needsAccess) {
+      const u = new URL(url);
+      const allowed = await chrome.permissions.request({ origins: [u.protocol + '//' + u.hostname + '/*'] });
+      if (!allowed) throw Error('Site access was declined.');
+    }
+    loading ||= fetchCopy(url).then(copy => source = copy).catch(err => {
+      if (err instanceof TypeError && !needsAccess) {
+        needsAccess = true;
+        save.textContent = 'Allow site access and retry';
+      }
+      throw err;
+    }).finally(() => { loading = null; });
+    return loading;
+  }
+  const ai = takeawayView(load, doc.copy?.takeaways, source?.partial, !source);
+  node.append(ai.panel);
+  if (doc.copy?.takeaways) return node;
   save.onclick = async () => {
     save.disabled = true;
+    let failure = '';
     try {
-      if (needsAccess) {
-        const u = new URL(url);
-        const allowed = await chrome.permissions.request({ origins:[u.protocol+'//'+u.hostname+'/*'] });
-        if (!allowed) throw Error('Site access was declined.');
-      }
-      let copy;
-      try { copy = await fetchCopy(url); }
-      catch (err) {
-        if (err instanceof TypeError && !needsAccess) {
-          needsAccess = true;
-          save.textContent = 'Allow site access and retry';
-        }
-        throw err;
-      }
-      const savedAt = await request('saveDocumentCopy',{kind,id,url,copy});
-      node.replaceWith(documentItem({...doc,copy:{...copy,savedAt}},kind,id,observedAt));
-    } catch (err) { status.textContent = 'Link only. ' + err.message; }
+      if (doc.copy && !localAIEnabled()) throw Error(enableMessage);
+      // Start the source request and model setup within the user's click.
+      const original = load();
+      const summary = localAIEnabled() ? ai.generate(() => original).catch(err => { failure = err.message; }) : null;
+      status.textContent = 'Saving…';
+      const [copy, takeaways] = await Promise.all([original, summary]);
+      if (doc.copy && !takeaways) throw Error(failure || enableMessage);
+      const payload = doc.copy ? { takeaways } : { ...copy, takeaways };
+      const savedAt = await request('saveDocumentCopy', { kind, id, url: documentKey(doc),
+        copy: payload, expectedSavedAt: doc.copy?.savedAt });
+      const replacement = documentItem({ ...doc, copy: { ...copy, takeaways, savedAt } }, kind, id, observedAt);
+      if (failure) replacement.append(el('p', { class:'hint', role:'status', text:'Original saved. ' + failure }));
+      node.replaceWith(replacement);
+    } catch (err) { status.textContent = err.message; }
     finally { save.disabled = false; }
   };
-  node.append(el('div',{class:'actions'},status,save));
+  node.append(el('div', { class: 'actions' }, status, save));
   return node;
 }
 

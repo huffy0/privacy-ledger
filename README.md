@@ -12,7 +12,7 @@ Accounts pile up. After a data breach notice, most people cannot say what they o
 
 - Drafts store the domain, field labels, filled-field flags and checkbox interaction flags, review edits, and local identifiers for locating the original form. Confirmed history stores categories, observed checkbox interactions, and any manually recorded consent choices.
 - Never stores field values (no names, emails, passwords, or birth dates).
-- All data stays in local browser storage. Nothing is sent to a server.
+- Drafts and confirmed records are encrypted in local browser storage. Local AI processes document text on the device. Users can choose to share a prompt with an external AI or send reviewed event details to a calendar provider.
 - Every saved record is created or confirmed by the user.
 - Users can view, edit, and delete any record.
 
@@ -23,6 +23,10 @@ The review and History show the original agreement wording, linked documents and
 Requirement labels identify a native required checkbox, an accessibility declaration, or explicit required/optional wording. Other agreement controls show “Requirement unclear.” Notices without an associated control appear separately. Ordinary checkboxes retain interaction-only tracking.
 
 External links are saved automatically. **Save document copy** retrieves a dated HTML text, plain text, or PDF copy on request. The fetch omits cookies and the referrer. Chrome may ask you to grant access to the document’s site, and documents behind a login may be unavailable. Cached document copies and agreement observations are encrypted with the receipt. Downloads and readable exports are unencrypted. Inline excerpts are marked when shortened. The detector currently works with native checkboxes and identifiable form-associated notices.
+
+Enable **Settings → Enable local AI for document key takeaways**, then expand **Key takeaways** under a document. Chrome may need to download its model on first use. When available, generated takeaways can be saved with the encrypted document copy. The separate **Summarize policy (AI)** screen also supports the manual copy-and-paste workflow.
+
+In a draft or saved record, open **Reminder to revisit your information** to review the event description and choose a date and time. You can open the event in Google Calendar or Outlook, or download an ICS file.
 
 ## Password and lock settings
 
@@ -40,7 +44,7 @@ In **Settings**, choose 1, 5, 15, or 30 minutes of ledger inactivity, or lock wh
 |---|---|---|---|
 | 1 | Manual recording | The extension detects the current domain. The user records categories and consent choices, then finds, edits, and deletes entries. | Built |
 | 2 | Assisted recording | The extension tracks filled fields and which checkboxes you toggled in a local draft. Users review unclear labels and confirm the record. | Built |
-| 3 | Policy summaries (optional) | Explore AI summaries of selected privacy policy topics. Decision on Dec 1. | Undecided |
+| 3 | Policy summaries (optional) | Generate on-device key takeaways or check quotes from a manually pasted AI answer against the policy. | Built |
 
 Minimum deliverable: Levels 1 and 2.
 
@@ -87,9 +91,11 @@ privacy-ledger/
     storage/        validated local storage
     shared/         category lists, record form, styles
     detector/       form category detector
-  tests/            storage unit tests (npm test)
-  docs/             detector contract
-  evaluation/       fictional test forms, results
+    policy/         local takeaways and manual policy analysis
+    vendor/         bundled HTML and PDF parsers and their licenses
+  tests/            automated tests (npm test)
+  docs/             detector contract and policy analysis design
+  evaluation/       sample forms, policies, and evaluation template
   README.md
 ```
 
@@ -124,4 +130,4 @@ HTML, CSS, JavaScript, Chrome 116+, Manifest V3, Web Crypto, local and session e
 
 ## License
 
-MIT
+Project code is licensed under MIT. The bundled parsers have their own licenses in [extension/vendor](extension/vendor).

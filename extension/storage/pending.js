@@ -1,7 +1,7 @@
 import { cleanLabel, looksLikeValue, LIMITS } from './validate.js';
 
 import { entries, openDraft, readKey, writeKey } from './vault.js';
-import { attachCopy, cleanCopy, documentUrl, noticeEvidence } from '../shared/notice-data.js';
+import { attachCopy, cleanCopy, documentKey, noticeEvidence, validTakeaways } from '../shared/notice-data.js';
 import { seal, unseal } from './crypto.js';
 import { appendRecord, newRecord } from './storage.js';
 
@@ -66,15 +66,23 @@ export async function editDraft(id, key, edit) {
 }
 
 // Copies requested by the reviewer survive write-only captures while the ledger is locked.
-export async function saveDocumentCopy(kind, id, rawUrl, input) {
-  const url = documentUrl(rawUrl);
-  const copy = cleanCopy({ ...input, savedAt: new Date().toISOString() });
-  if (!url || !copy) throw Error('The document could not be saved.');
+export async function saveDocumentCopy(kind, id, key, input, expectedSavedAt) {
+  if (!key || typeof key !== 'string') throw Error('The document could not be saved.');
+  let copy;
   function attach(receipt) {
-    if (receipt.evidence?.notices.some(n => n.documents.some(doc => doc.url === url && doc.copy))) {
-      throw Error('This receipt already has a dated copy of the document.');
+    const doc = receipt.evidence?.notices.flatMap(n => n.documents).find(d => documentKey(d) === key);
+    if (!doc) throw Error('This document is no longer linked to the receipt.');
+    if (expectedSavedAt) {
+      if (doc.copy?.savedAt !== expectedSavedAt || doc.copy.takeaways || !validTakeaways(input?.takeaways)) {
+        throw Error('The saved copy changed. Reopen it to see the latest version.');
+      }
+      copy = { ...doc.copy, takeaways: input.takeaways };
+    } else {
+      if (doc.copy) throw Error('This receipt already has a dated copy of the document.');
+      copy = cleanCopy({ ...input, savedAt: new Date().toISOString() });
+      if (!copy) throw Error('The document could not be saved.');
     }
-    if (!attachCopy(receipt.evidence, url, copy)) throw Error('This document is no longer linked to the receipt.');
+    attachCopy(receipt.evidence, key, copy);
   }
   const reader = await readKey();
   if (kind === 'draft') {
@@ -84,7 +92,7 @@ export async function saveDocumentCopy(kind, id, rawUrl, input) {
     const draft = await openDraft(reader, id, entry);
     attach(draft);
     const copies = entry.copies ? await unseal(reader, ['copies', id], entry.copies) : {};
-    copies[url] = copy;
+    copies[key] = copy;
     entry.copies = await seal(await writeKey(), ['copies', id], copies);
     await chrome.storage.local.set({ drafts });
   } else if (kind === 'record') {

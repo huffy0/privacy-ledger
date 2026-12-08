@@ -133,3 +133,13 @@ body > .vault-form { max-width: 28rem; margin: clamp(12px, 6vh, 68px) auto; }
   input[type=checkbox]:checked::after { content: none; }
   .window-bar, .vault-form > :is(h1, h2) { border: 1px solid CanvasText; }
 }
+
+.takeaways, .revisit details { margin-top: 6px; }
+.takeaways summary, .revisit summary { cursor: pointer; font-weight: 600; }
+.takeaways ul { padding-left: 1.4em; margin: 6px 0; }
+.takeaways li + li { margin-top: 4px; }
+.takeaways small { display: block; }
+.revisit form, .revisit label { display: grid; gap: 4px; }
+.revisit form { gap: 9px; margin-top: 10px; }
+.revisit button { justify-self: start; }
+.revisit input[type=datetime-local] { padding: 5px; border: var(--edge); background: var(--paper); min-width: 0; }
