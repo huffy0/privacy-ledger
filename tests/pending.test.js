@@ -149,3 +149,17 @@ test('failed migration leaves all original local data available for a retry', as
   await setSession(await setup(pass),defaults,[1]);
   assert.deepEqual((await listRecords())[0],original.records[0]);
 });
+
+test('sentence-length checkbox labels survive capture, rename and confirmation', async () => {
+  const label = 'Send me emails about new arrivals, hot items, daily savings and more.';
+  const renamed = 'Email me about new arrivals and daily savings at this store.';
+  await captureDraft(owner, { first: true, revision: 1, fields: [
+    { key: 1, label, checkbox: true, toggled: false }, fields[0]
+  ] });
+  assert.equal((await readPending())[owner.id].fields[0].label, label);
+  await assert.rejects(editDraft(owner.id, 2, { name: renamed }), /40 characters/);
+  await assert.rejects(editDraft(owner.id, 1, { name: 'a'.repeat(161) }), /160 characters/);
+  await editDraft(owner.id, 1, { name: renamed });
+  await finishDraft(owner.id, true);
+  assert.deepEqual((await listRecords())[0].checkboxInteractions, [{ label: renamed, toggled: false }]);
+});

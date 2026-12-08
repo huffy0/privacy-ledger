@@ -1,3 +1,5 @@
+import { findDeletionGuidance } from './deletion.js';
+import { deletionSection } from '../shared/deletion-view.js';
 import { takeawayView } from '../shared/takeaway-view.js';
 import {
   ReplyError,
@@ -81,7 +83,7 @@ export async function renderPolicy({ container, tab, onDone }) {
     const n = textarea.value.trim().length;
     count.textContent =
       n > MAX_CHARS
-        ? `${n.toLocaleString()} characters. Only the first ${MAX_CHARS.toLocaleString()} will be used.`
+        ? `${n.toLocaleString()} characters. The manual AI prompt uses the first ${MAX_CHARS.toLocaleString()}.`
         : `${n.toLocaleString()} characters`;
   };
 
@@ -93,6 +95,7 @@ export async function renderPolicy({ container, tab, onDone }) {
       return { format: 'text', text };
     });
     local.replaceChildren(ai.panel);
+    if (text) local.append(deletionSection(findDeletionGuidance(text)));
   }
   resetLocal();
   function clearForNewSource() {

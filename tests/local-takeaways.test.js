@@ -66,3 +66,27 @@ test('calendar links and ICS carry the chosen instant and the reviewed descripti
   assert(unfolded.includes('\\nA\\;B\\\\C'));
   assert(unfolded.includes('DTEND:20270101T194500Z'));
 });
+
+test('download progress is shown only when Chrome reports a needed or ongoing download', async () => {
+  let availability = 'downloadable';
+  globalThis.Summarizer = {
+    availability: async () => availability,
+    create: async ({ monitor }) => {
+      monitor?.({ addEventListener(type, listener) {
+        assert.equal(type, 'downloadprogress');
+        listener({ loaded: 0.5 });
+      } });
+      return { summarize: async () => '- Local result', destroy() {} };
+    }
+  };
+  setLocalAI(true);
+  try {
+    for (const state of ['downloadable', 'downloading', 'available', 'available']) {
+      availability = state;
+      const messages = [];
+      await localTakeaways(() => ({ text: 'Local policy text' }), msg => messages.push(msg));
+      assert.equal(messages.some(msg => msg.includes('Downloading')), state !== 'available');
+      assert(messages.includes('Summarizing on this device…'));
+    }
+  } finally { delete globalThis.Summarizer; setLocalAI(false); }
+});

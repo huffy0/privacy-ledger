@@ -47,10 +47,19 @@
 
   function classify(control) {
     const ac = (control.getAttribute('autocomplete') || '').trim().toLowerCase().split(/\s+/).pop();
+    const type = (control.getAttribute('type') || '').toLowerCase();
+    if (ac === 'username' && ['email', 'tel'].includes(type)) return { category: TYPE[type], evidence: 'input type' };
+    if (ac === 'username') {
+      const label = normalize(visibleLabel(control) || control.getAttribute('placeholder'));
+      const email = /\be ?mail\b/.test(label);
+      const phone = /\b(phone|mobile|telephone)\b/.test(label);
+      if (email !== phone && !/\buser ?name\b/.test(label)) {
+        return { category: email ? 'Email address' : 'Phone number', evidence: 'label' };
+      }
+    }
     if (ac) {
       for (const [re, category] of AUTOCOMPLETE) if (re.test(ac)) return { category, evidence: 'autocomplete' };
     }
-    const type = (control.getAttribute('type') || '').toLowerCase();
     if (Object.hasOwn(TYPE, type)) return { category: TYPE[type], evidence: 'input type' };
 
     const sources = [
@@ -82,13 +91,16 @@
     return Array.from(node.childNodes, staticText).join(' ');
   }
 
-  function fieldLabel(control) {
+  function visibleLabel(control) {
     const referenced = (control.getAttribute('aria-labelledby') || '').split(/\s+/)
       .map(id => staticText(document.getElementById(id))).join(' ').trim();
     const name = [...(control.labels || [])].map(staticText).join(' ').trim()
-      || referenced || control.getAttribute('aria-label') || control.name || control.id
-      || control.getAttribute('placeholder') || '';
+      || referenced || control.getAttribute('aria-label') || '';
     return name.replace(/\s+/g, ' ').trim();
+  }
+
+  function fieldLabel(control) {
+    return visibleLabel(control) || control.getAttribute('placeholder') || control.name || control.id || '';
   }
 
   const UTILITY_TEXT = /\b(search|rename|filter|find)\b/;
@@ -106,5 +118,5 @@
     return noticeCount > 0 || fields.length >= 2 || fields.some(field => field.checkbox || field.category);
   }
 
-  globalThis.privacyLedgerFields = { classify, fieldLabel, skipTypes: SKIP_TYPES, isUtilityControl, worthRecording };
+  globalThis.privacyLedgerFields = { classify, fieldLabel, visibleLabel, skipTypes: SKIP_TYPES, isUtilityControl, worthRecording };
 })();

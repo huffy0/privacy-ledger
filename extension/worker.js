@@ -45,7 +45,10 @@ async function closed(tabId) {
   if (!views.length && !session.deadline) return lock();
   await chrome.storage.session.set({ ledgerAccess: { ...session, views } });
 }
-chrome.tabs.onRemoved.addListener(tabId => enqueue(() => closed(tabId)));
+chrome.tabs.onRemoved.addListener(tabId => enqueue(async () => {
+  await chrome.storage.session.remove('accountFlow:' + tabId);
+  await closed(tabId);
+}));
 chrome.tabs.onUpdated.addListener((tabId, change) => {
   if (change.status === 'complete' || change.url) enqueue(async () => {
     const session = await access();
@@ -65,11 +68,40 @@ async function openReview(id) {
     url: pages[2] + '#' + encodeURIComponent(id) });
 }
 
+// Short-lived handoff between two screens. Only a category survives navigation.
+async function accountFlow(message, sender) {
+  const key = 'accountFlow:' + sender.tab.id;
+  const origin = new URL(sender.url).origin;
+  const frames = (await chrome.storage.session.get(key))[key] || {};
+  const frame = sender.frameId;
+  const previous = frames[frame];
+  let next;
+  if (message.type === 'stageAccount') {
+    if (!['Email address', 'Phone number'].includes(message.category) || !await config()) return;
+    next = { category: message.category, origin, source: sender.documentId,
+      token: crypto.randomUUID(), until: Date.now() + 5 * 60_000 };
+  } else {
+    if (!previous) return;
+    if (message.type === 'clearAccount' && previous.token !== message.token) return;
+    if (message.type === 'visitAccount' && previous.origin === origin && previous.until > Date.now() &&
+        (!previous.destination || previous.destination === sender.documentId)) {
+      next = previous;
+      if (previous.source !== sender.documentId) next.destination = sender.documentId;
+    }
+  }
+  if (next) frames[frame] = next;
+  else delete frames[frame];
+  if (Object.keys(frames).length) await chrome.storage.session.set({ [key]: frames });
+  else await chrome.storage.session.remove(key);
+  if (next) return { category: next.category, until: next.until, token: next.token };
+}
+
 async function dispatch(m, sender) {
   if (!isLedger(sender.url)) {
     if (!sender.tab || !sender.documentId || !/^https?:\/\//.test(sender.url) || !Number.isSafeInteger(m.form)) {
       throw Error('Unknown form.');
     }
+    if (['stageAccount', 'visitAccount', 'clearAccount'].includes(m.type)) return accountFlow(m, sender);
     const id = sender.documentId + '/' + m.form;
     if (m.type === 'capture') {
       if (!await config()) throw Error('Set up your ledger password first.');

@@ -37,6 +37,12 @@ async function pdfText(data) {
   } finally { await task.destroy(); }
 }
 
+export async function documentText(copy) {
+  const text = copy.format === 'pdf' ? await pdfText(copy.data) : copy.text;
+  if (!text?.trim()) throw Error('There is no readable text to summarize in this document.');
+  return text;
+}
+
 // Chrome signals when an input exceeds this device's token quota. Cover the whole
 // document in that case, then summarize the partial results into one short list.
 async function summarizeText(session, text, signal) {
@@ -86,16 +92,21 @@ export async function localTakeaways(loadCopy, progress = () => {}) {
     throw Error('On-device AI is unavailable in this Chrome profile or on this device.');
   }
   signal.throwIfAborted();
-  progress('Preparing on-device AI…');
-  const session = await api.create({ ...options, signal, monitor(m) {
-    m.addEventListener('downloadprogress', e => progress('Downloading Chrome’s local model… ' + Math.round(e.loaded * 100) + '%'));
-  } });
+  const creating = { ...options, signal };
+  if (availability === 'downloadable' || availability === 'downloading') {
+    progress('Downloading Chrome’s local model…');
+    creating.monitor = monitor => monitor.addEventListener('downloadprogress', event => {
+      progress('Downloading Chrome’s local model… ' + Math.round(event.loaded * 100) + '%');
+    });
+  } else {
+    progress('Summarizing on this device…');
+  }
+  const session = await api.create(creating);
   try {
     const copy = await loadCopy();
     signal.throwIfAborted();
-    const text = copy.format === 'pdf' ? await pdfText(copy.data) : copy.text;
-    if (!text?.trim()) throw Error('There is no readable text to summarize in this document.');
-    progress('Generating key takeaways on this device…');
+    const text = await documentText(copy);
+    progress('Summarizing on this device…');
     const answer = await summarizeText(session, text, signal);
     signal.throwIfAborted();
     return parseTakeaways(answer);

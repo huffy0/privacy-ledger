@@ -1,3 +1,4 @@
+import { deletionLabels, deletionTitle, findDeletionGuidance } from './deletion.js';
 import { TOPICS } from './topics.js';
 import { makeVerifier } from './verify.js';
 
@@ -151,6 +152,7 @@ export function checkReply({ policyText, reply }) {
   }
   return {
     topics,
+    deletion: findDeletionGuidance(source),
     meta: { charsChecked: prepared.text.length, truncated: prepared.truncated, at: new Date().toISOString() },
   };
 }
@@ -178,7 +180,7 @@ export const VERDICT_LABEL = {
 export const SUMMARY_NOTE = 'AI-written summary, not checked for accuracy';
 
 export function truncationNote() {
-  return `Only the first ${MAX_CHARS.toLocaleString('en-US')} characters of the policy were analyzed. Anything after that, such as a retention clause, was not checked.`;
+  return `Only the first ${MAX_CHARS.toLocaleString('en-US')} characters were included in the manual AI prompt and quote check.`;
 }
 
 export function formatResultsText(result) {
@@ -196,6 +198,9 @@ export function formatResultsText(result) {
       lines.push(`  Quote (${state}): ${q.text}`);
     }
     lines.push('');
+  }
+  if (result.deletion) {
+    lines.push(deletionTitle, deletionLabels[result.deletion.status], ...result.deletion.quotes);
   }
   return lines.join('\n').trimEnd();
 }

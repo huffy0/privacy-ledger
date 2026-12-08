@@ -143,3 +143,11 @@ body > .vault-form { max-width: 28rem; margin: clamp(12px, 6vh, 68px) auto; }
 .revisit form { gap: 9px; margin-top: 10px; }
 .revisit button { justify-self: start; }
 .revisit input[type=datetime-local] { padding: 5px; border: var(--edge); background: var(--paper); min-width: 0; }
+
+.deletion-guide { margin: 10px 0; }
+.deletion-guide h3 { font-size: 15px; }
+.deletion-guide blockquote {
+  margin: 5px 0; padding-inline-start: 9px; border-inline-start: 3px solid var(--accent);
+  overflow-wrap: anywhere;
+}
+.deletion-source + .deletion-source { margin-top: 10px; padding-top: 8px; border-top: var(--edge); }

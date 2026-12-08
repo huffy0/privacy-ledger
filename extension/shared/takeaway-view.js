@@ -2,13 +2,13 @@ import { caution, enableMessage, localAIEnabled, localTakeaways } from '../polic
 import { el } from './widgets.js';
 
 // Share the displayed summary and its exact source with the save button.
-export function takeawayView(loadCopy, stored, partial = false, linked = false) {
+export function takeawayView(loadCopy, stored, partial = false) {
   const panel = el('details', { class: 'takeaways' });
   const list = el('ul');
   const status = el('p', { class: 'hint', role: 'status' });
   const warning = el('small', { text: caution });
-  const caption = partial ? 'Key takeaways from captured excerpt' : linked ? 'Key takeaways (load linked document)' : 'Key takeaways';
-  panel.append(el('summary', { text: caption }), status, list, warning);
+  panel.append(el('summary', { text: 'Key takeaways' }), status, list, warning);
+  if (partial) panel.append(el('small', { text: 'Based on the captured excerpt.' }));
   let bullets = stored, pending;
   function showStatus(message) { status.textContent = message; }
   async function generate(source = loadCopy) {

@@ -17,8 +17,8 @@ export async function getDraft(id) {
   return entry ? openDraft(await readKey(), id, entry) : null;
 }
 
-function validLabel(label) {
-  return typeof label === 'string' && label.trim() && label.length <= LIMITS.maxLabel && !looksLikeValue(label);
+function validLabel(label, maxLength = LIMITS.maxLabel) {
+  return typeof label === 'string' && label.trim() && label.length <= maxLength && !looksLikeValue(label);
 }
 
 // Keep a whitelist at the storage boundary, even for messages from our own detector.
@@ -29,7 +29,8 @@ export async function captureDraft(owner, message) {
   if (old && old.revision >= message.revision) return true;
   const fields = message.fields.filter(f => Number.isSafeInteger(f.key)).map(f => {
     const key = f.key;
-    const label = validLabel(f.label) ? cleanLabel(f.label) : 'Field ' + key;
+    const maxLength = f.checkbox === true ? LIMITS.maxCheckboxLabel : LIMITS.maxLabel;
+    const label = validLabel(f.label, maxLength) ? cleanLabel(f.label) : 'Field ' + key;
     if (f.checkbox === true) {
       return { key, label, checkbox: true, toggled: typeof f.toggled === 'boolean' ? f.toggled : null };
     }
@@ -56,7 +57,8 @@ export async function editDraft(id, key, edit) {
   const patch = {};
   if ('name' in edit) {
     const name = cleanLabel(edit.name);
-    if (!validLabel(name)) throw Error('Enter a field name of up to 40 characters, without personal details.');
+    const maxLength = field.checkbox ? LIMITS.maxCheckboxLabel : LIMITS.maxLabel;
+    if (!validLabel(name, maxLength)) throw Error(`Enter a field name of up to ${maxLength} characters, without personal details.`);
     patch.name = name;
   }
   if (typeof edit.selected === 'boolean') patch.selected = edit.selected;
