@@ -1,5 +1,5 @@
 (() => {
-  const { classify, fieldLabel, skipTypes } = globalThis.privacyLedgerFields;
+  const { classify, fieldLabel, skipTypes, isUtilityControl, worthRecording } = globalThis.privacyLedgerFields;
   const sessions = new Map();
   const ids = new WeakMap();
   const touched = new WeakSet();
@@ -18,7 +18,7 @@
 
   function eligible(control) {
     return control.matches?.('input, select, textarea') && !control.matches(':disabled')
-      && !skipTypes.has(control.type) && control.getClientRects().length > 0;
+      && !skipTypes.has(control.type) && control.getClientRects().length > 0 && !isUtilityControl(control);
   }
 
   function controls(scope) {
@@ -36,7 +36,6 @@
     if (!touched.has(control) && !control.matches(':-webkit-autofill')) return false;
     if (control.type === 'radio') return control.checked;
     if (control.type === 'file') return Boolean(control.files?.length);
-    // Only the nonempty flag leaves this function.
     return control.value.length > 0 || control.validity.badInput;
   }
 
@@ -120,6 +119,7 @@
       sessions.delete(scope);
       return;
     }
+    if (!session.revision && !worthRecording(fields, session.notices?.length || 0)) return;
     const signature = JSON.stringify([fields, session.noticeFingerprint, session.submittedAt]);
     if ((!fields.length && !session.notices?.length) || signature === session.signature) return;
     const first = session.revision === 0;
@@ -151,13 +151,11 @@
     touched.add(control);
     const state = isFilled(control);
     const scope = scopeOf(control);
-    // A second character rarely changes what the review needs to display.
     if (event.type === 'input' && lastState.get(control) === state && sessions.get(scope)?.signature) return;
     lastState.set(control, state);
     capture(scope, true);
   }
-  // Native mouse, keyboard and label activation dispatch a click followed by input/change.
-  // Scripts can call click() and cause a browser-generated change event too.
+
   document.addEventListener('click', event => {
     const control = event.target;
     if (control.type !== 'checkbox') return;

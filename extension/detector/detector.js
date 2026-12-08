@@ -1,4 +1,3 @@
-// Classify controls using form metadata in the isolated content-script world.
 (() => {
   const AUTOCOMPLETE = [
     [/^email$/, 'Email address'],
@@ -17,7 +16,6 @@
 
   const TYPE = { email: 'Email address', tel: 'Phone number', password: 'Password', file: 'File upload' };
 
-  // Order matters: the first matching rule wins for each field.
   const TEXT = [
     ['Username', /\buser ?name\b|\blogin\b|\bhandle\b|\bscreen name\b/],
     ['Password', /\bpass ?word\b|\bpasscode\b|\bpin\b/],
@@ -77,8 +75,7 @@
     return genericName;
   }
 
-  // A wrapping label can contain a select, textarea, or editable descendant.
-  // Read only static label text, never the contents of those controls.
+
   function staticText(node) {
     if (!node || node.matches?.('input, select, textarea, [contenteditable], script, style')) return '';
     if (node.nodeType === Node.TEXT_NODE) return node.textContent;
@@ -94,5 +91,20 @@
     return name.replace(/\s+/g, ' ').trim();
   }
 
-  globalThis.privacyLedgerFields = { classify, fieldLabel, skipTypes: SKIP_TYPES };
+  const UTILITY_TEXT = /\b(search|rename|filter|find)\b/;
+  const UTILITY_NAME = /^(q|s|query|keyword|keywords)$/i;
+  function isUtilityControl(control) {
+    const type = (control.getAttribute('type') || '').toLowerCase();
+    if (type === 'search' || (control.getAttribute('role') || '').toLowerCase() === 'searchbox') return true;
+    if (classify(control)) return false;
+    if (UTILITY_NAME.test(control.name || '')) return true;
+    return UTILITY_TEXT.test(normalize(`${fieldLabel(control)} ${control.getAttribute('placeholder') || ''}`));
+  }
+
+
+  function worthRecording(fields, noticeCount = 0) {
+    return noticeCount > 0 || fields.length >= 2 || fields.some(field => field.checkbox || field.category);
+  }
+
+  globalThis.privacyLedgerFields = { classify, fieldLabel, skipTypes: SKIP_TYPES, isUtilityControl, worthRecording };
 })();
