@@ -1,5 +1,6 @@
 import { request, passwordPrompt } from './client.js';
 import { el } from './widgets.js';
+import { FIRST_RUN } from './intro-text.js';
 
 let unlocked = false;
 let deadlineTimer;
@@ -37,6 +38,7 @@ function gate(configured) {
   const submit = el('button', { class: 'btn', text: configured ? 'Unlock' : 'Encrypt ledger' });
   const status = el('p', { role: 'status', class: 'form-msg' });
   const form = el('form', { class: 'vault-form' }, el('h1', { text: configured ? 'Unlock Privacy Ledger' : 'Protect your ledger' }),
+    configured ? null : el('div', { class: 'intro' }, ...FIRST_RUN.map(text => el('p', { text }))),
     configured ? null : el('p', { text: 'Create a password to encrypt existing records and enable encrypted drafts. Keep it somewhere safe. A forgotten password cannot be recovered.' }),
     el('label', {}, 'Ledger password', password), configured ? null : el('label', {}, 'Repeat password', repeat), submit, status);
   form.onsubmit = async event => {

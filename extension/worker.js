@@ -2,6 +2,8 @@ import { addRecord, updateRecord, deleteRecord, deleteAll, listRecords, exportRe
 import { readPending, getDraft, captureDraft, editDraft, finishDraft, saveDocumentCopy } from './storage/pending.js';
 import { access, authenticate, changePassword, config, defaults, entries, lock, setSession, setup } from './storage/vault.js';
 
+import { openLedgerWindow } from './ledger-window.js';
+
 let queue = Promise.resolve();
 function enqueue(task) {
   const run = queue.then(task);
@@ -33,9 +35,8 @@ chrome.alarms.onAlarm.addListener(alarm => {
   if (alarm.name === 'ledger-idle') enqueue(access);
 });
 
-chrome.action.onClicked.addListener(tab => chrome.windows.create({
-  type: 'popup', width: 470, height: 700, url: pages[0] + '#' + tab.id
-}));
+chrome.action.onClicked.addListener(tab => enqueue(() =>
+  openLedgerWindow(chrome, pages[0] + '#' + tab.id, { width: 470, height: 700 })));
 
 async function closed(tabId) {
   const session = await access();
