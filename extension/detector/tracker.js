@@ -1,5 +1,6 @@
 (() => {
   const { classify, fieldLabel, skipTypes, isUtilityControl, worthRecording } = globalThis.privacyLedgerFields;
+  const account = globalThis.privacyLedgerAccount;
   const sessions = new Map();
   const ids = new WeakMap();
   const touched = new WeakSet();
@@ -18,7 +19,7 @@
 
   function eligible(control) {
     return control.matches?.('input, select, textarea') && !control.matches(':disabled')
-      && !skipTypes.has(control.type) && control.getClientRects().length > 0 && !isUtilityControl(control);
+      && !skipTypes.has(control.type) && control.checkVisibility({ visibilityProperty: true }) && control.getClientRects().length > 0 && !isUtilityControl(control);
   }
 
   function controls(scope) {
@@ -29,7 +30,8 @@
   function safeLabel(control, key) {
     const label = fieldLabel(control);
     if (!label || /\S+@\S+|(?:\d[ -]?){9,}/.test(label)) return 'Field ' + key;
-    return label.slice(0, 40);
+    // Keep these content-script limits in sync with storage/validate.js.
+    return label.slice(0, control.type === 'checkbox' ? 160 : 40);
   }
 
   function isFilled(control) {
@@ -50,6 +52,55 @@
 
   const send = (type, scope, more = {}) => chrome.runtime.sendMessage({ type, form: id(scope), ...more });
 
+  let pendingAccount;
+  let accountObserver;
+  let expiryTimer;
+  let scanTimer;
+  let lastStage;
+
+  function clearAccount() {
+    if (pendingAccount) void send('clearAccount', document, { token: pendingAccount.token }).catch(() => {});
+    pendingAccount = null;
+    accountObserver?.disconnect();
+    clearTimeout(expiryTimer);
+    clearTimeout(scanTimer);
+  }
+
+  function checkDestination() {
+    if (!pendingAccount) return;
+    if (Date.now() >= pendingAccount.until) { clearAccount(); return; }
+    const scopes = new Set([...document.querySelectorAll('input,select,textarea')].filter(eligible).map(scopeOf));
+    const kinds = [...scopes].map(scope => [scope, account.screen(scope, controls(scope))]);
+    const signup = kinds.filter(([, kind]) => kind === 'signup');
+    if (signup.length === 1 && !kinds.some(([, kind]) => kind === 'combined' || kind === 'login')) {
+      capture(signup[0][0], true);
+    } else if (!signup.length && kinds.some(([, kind]) => kind === 'login') &&
+        !kinds.some(([, kind]) => kind === 'combined')) clearAccount();
+  }
+
+  function watchAccount(reply) {
+    if (!reply?.ok || !reply.value) return;
+    pendingAccount = reply.value;
+    clearTimeout(expiryTimer);
+    expiryTimer = setTimeout(clearAccount, Math.max(0, pendingAccount.until - Date.now()));
+    accountObserver ||= new MutationObserver(() => {
+      clearTimeout(scanTimer);
+      scanTimer = setTimeout(checkDestination, 30);
+    });
+    accountObserver.observe(document, { childList: true, subtree: true, characterData: true, attributes: true,
+      attributeFilter: ['hidden', 'style', 'class', 'autocomplete', 'aria-label'] });
+    checkDestination();
+  }
+
+  function stageAccount(scope, elements) {
+    const category = account.identifier(elements.find(el => touched.has(el) || el.matches(':-webkit-autofill')));
+    if (!category || (lastStage?.scope === scope && lastStage.category === category && Date.now() - lastStage.at < 400)) return;
+    lastStage = { scope, category, at: Date.now() };
+    void send('stageAccount', scope, { category }).then(watchAccount).catch(() => {});
+  }
+
+  // A full-page redirect replaces this content script. A client-side transition keeps it alive.
+  void send('visitAccount', document).then(watchAccount).catch(() => {});
   function toast(scope, session) {
     const host = document.createElement('div');
     host.style.cssText = 'all:initial!important;position:fixed!important;right:16px!important;bottom:16px!important;z-index:2147483647!important';
@@ -97,14 +148,25 @@
   }
 
   function capture(scope, remind = false, submitted = false) {
+    const elements = controls(scope);
+    const kind = account.screen(scope, elements);
+    if (kind === 'combined') {
+      if (submitted) stageAccount(scope, elements);
+      return;
+    }
+    if (kind === 'login') { clearAccount(); return; }
     let session = sessions.get(scope);
     if (session?.done) return;
     if (!session) {
       session = { revision: 0 };
       sessions.set(scope, session);
     }
-    const elements = controls(scope);
-    const fields = snapshot(elements);
+    if (pendingAccount && (kind === 'signup' || remind || submitted)) {
+      if (kind === 'signup' && pendingAccount.until > Date.now()) session.identifier = pendingAccount.category;
+      clearAccount();
+    }
+    let fields = snapshot(elements);
+    if (session.identifier) fields = account.includeIdentifier(fields, elements, session.identifier);
     if (!session.submittedAt || submitted) {
       const notices = globalThis.privacyLedgerNotices.collect(scope, elements, touched);
       const fingerprint = JSON.stringify(notices);
@@ -158,11 +220,24 @@
 
   document.addEventListener('click', event => {
     const control = event.target;
+    const button = control.closest?.('button,input[type=submit],[role=button]');
+    if (event.isTrusted && button && /\b(continue|next|proceed)\b/i.test(button.getAttribute('aria-label') ||
+        (button.tagName === 'INPUT' ? button.value : button.textContent))) {
+      const scope = scopeOf(button);
+      const elements = controls(scope);
+      if (account.screen(scope, elements) === 'combined') stageAccount(scope, elements);
+    }
     if (control.type !== 'checkbox') return;
     if (event.isTrusted) {
       activatedCheckboxes.add(control);
       setTimeout(() => activatedCheckboxes.delete(control), 0);
     } else activatedCheckboxes.delete(control);
+  }, true);
+  document.addEventListener('keydown', event => {
+    if (!event.isTrusted || event.key !== 'Enter' || event.isComposing || !eligible(event.target)) return;
+    const scope = scopeOf(event.target);
+    const elements = controls(scope);
+    if (account.screen(scope, elements) === 'combined') stageAccount(scope, elements);
   }, true);
   document.addEventListener('input', onEdit, true);
   document.addEventListener('change', onEdit, true);
@@ -183,7 +258,8 @@
   chrome.runtime.onMessage.addListener((message, sender, respond) => {
     if (message.type === 'forms') {
       const scopes = new Set(Array.from(document.querySelectorAll('input,select,textarea')).filter(eligible).map(scopeOf));
-      respond([...scopes].filter(scope => !sessions.get(scope)?.done).map(scope => ({
+      respond([...scopes].filter(scope => !sessions.get(scope)?.done &&
+        !['combined','login'].includes(account.screen(scope, controls(scope)))).map(scope => ({
         form: id(scope), label: safeLabel(controls(scope)[0], id(scope))
       })));
       return;

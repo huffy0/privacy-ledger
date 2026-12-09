@@ -1,5 +1,6 @@
 import { request, passwordPrompt } from './client.js';
 import { el } from './widgets.js';
+import { setLocalAI } from '../policy/local-ai.js';
 import { FIRST_RUN } from './intro-text.js';
 
 let unlocked = false;
@@ -8,6 +9,7 @@ let leaving = false;
 function reload() {
   if (leaving) return;
   leaving = true;
+  setLocalAI(false);
   document.body.hidden = true;
   document.body.replaceChildren();
   location.reload();
@@ -21,6 +23,10 @@ async function checkAccess() {
   if (state.unlocked !== unlocked) reload();
 }
 chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes.vault && unlocked) {
+    setLocalAI(changes.vault.newValue?.settings.localAI);
+    document.querySelectorAll('details.takeaways[open]').forEach(panel => { panel.open = false; });
+  }
   if (area !== 'session' || !changes.ledgerAccess) return;
   const session = changes.ledgerAccess.newValue;
   if (Boolean(session) !== unlocked) reload();
@@ -105,6 +111,8 @@ async function settings() {
   timer.value = String(current.minutes);
   const requirePassword = el('input', { type: 'checkbox' });
   requirePassword.checked = current.passwordToSave;
+  const localAI = el('input', { type: 'checkbox' });
+  localAI.checked = current.localAI === true;
   const dialog = el('dialog');
   const close = el('button', { type: 'button', class: 'btn secondary', text: 'Cancel' });
   const change = el('button', { type: 'button', class: 'btn secondary', text: 'Change password' });
@@ -114,7 +122,9 @@ async function settings() {
   const form = el('form', { class: 'vault-form' }, el('h2', { text: 'Settings' }),
     el('label', {}, 'Lock Privacy Ledger', timer),
     el('label', {}, requirePassword, ' Require my password each time I save a record'),
-    el('small', { text: 'Automatic drafts are encrypted while locked.' }), change,
+    el('small', { text: 'Automatic drafts are encrypted while locked.' }),
+    el('label', {}, localAI, ' Enable local AI for document key takeaways'),
+    el('small', { text: 'Chrome may download a model on first use. Document text is processed on this device.' }), change,
     el('div', { class: 'actions' }, save, close), feedback);
   form.onsubmit = async event => {
     event.preventDefault();
@@ -123,7 +133,7 @@ async function settings() {
       const password = current.passwordToSave && !requirePassword.checked
         ? await passwordPrompt('Turn off password confirmation') : undefined;
       if (password === null) return;
-      await request('settings', { minutes: Number(timer.value), passwordToSave: requirePassword.checked, password });
+      await request('settings', { minutes: Number(timer.value), passwordToSave: requirePassword.checked, localAI: localAI.checked, password });
       dialog.close();
     } catch (err) { feedback.textContent = err.message; }
     finally { save.disabled = false; }
@@ -139,6 +149,7 @@ async function start() {
   const state = await request('state');
   if (!state.unlocked) { gate(state.configured); return; }
   unlocked = true;
+  setLocalAI(state.settings.localAI);
   const { ledgerAccess } = await chrome.storage.session.get('ledgerAccess');
   if (!ledgerAccess) { reload(); return; }
   schedule(ledgerAccess.deadline);

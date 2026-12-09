@@ -6,6 +6,7 @@ export const LIMITS = {
   maxCategories: 40,
   maxConsents: 20,
   maxLabel: 40,
+  maxCheckboxLabel: 160,
   maxNote: 200,
   maxDomain: 253,
 };
@@ -22,13 +23,13 @@ export function looksLikeValue(text) {
   return EMAIL_LIKE.test(text) || LONG_NUMBER.test(text);
 }
 
-function checkLabel(text, what, errors) {
+function checkLabel(text, what, errors, maxLength = LIMITS.maxLabel) {
   if (!text) {
     errors.push(`${what} cannot be empty.`);
     return false;
   }
-  if (text.length > LIMITS.maxLabel) {
-    errors.push(`${what} is too long (max ${LIMITS.maxLabel} characters).`);
+  if (text.length > maxLength) {
+    errors.push(`${what} is too long (max ${maxLength} characters).`);
     return false;
   }
   if (looksLikeValue(text)) {
@@ -89,7 +90,7 @@ export function validateDraft(input) {
   if (draft.source === 'detected-confirmed' && Array.isArray(draft.checkboxInteractions)) {
     for (const item of draft.checkboxInteractions) {
       const label = cleanLabel(item?.label);
-      if (!checkLabel(label, 'A checkbox label', errors)) continue;
+      if (!checkLabel(label, 'A checkbox label', errors, LIMITS.maxCheckboxLabel)) continue;
       if (item.toggled !== null && typeof item.toggled !== 'boolean') {
         errors.push('Checkbox interaction status is invalid.');
         continue;

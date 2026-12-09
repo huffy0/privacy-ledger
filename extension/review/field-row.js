@@ -8,7 +8,7 @@ export function fieldNames(builtins, records) {
   function add(raw) {
     const name = cleanLabel(raw);
     const key = name.toLowerCase();
-    if (name && name.length <= LIMITS.maxLabel && !looksLikeValue(name) && !names.has(key)) names.set(key, name);
+    if (name && name.length <= LIMITS.maxCheckboxLabel && !looksLikeValue(name) && !names.has(key)) names.set(key, name);
   }
   builtins.forEach(add);
   for (const record of records) {
@@ -21,6 +21,7 @@ export function fieldNames(builtins, records) {
 
 export function fieldRow(field, { names, edit, highlight }) {
   const key = field.key;
+  const maxLength = field.checkbox ? LIMITS.maxCheckboxLabel : LIMITS.maxLabel;
   const check = field.checkbox ? null : el('input', { type: 'checkbox', id: 'field-' + key });
   const interaction = field.checkbox ? el('span', { class: 'tag' }) : null;
   const label = check ? el('label', { for: check.id }) : el('span');
@@ -73,7 +74,7 @@ export function fieldRow(field, { names, edit, highlight }) {
     input.removeAttribute('aria-activedescendant');
     input.setCustomValidity('');
     const query = cleanLabel(input.value).toLowerCase();
-    const matches = names().filter(name => name.toLowerCase().includes(query)).slice(0, 8);
+    const matches = names().filter(name => name.length <= maxLength && name.toLowerCase().includes(query)).slice(0, 8);
     list.replaceChildren(...matches.map((name, i) => {
       const option = el('li', { id: list.id + '-' + i, role: 'option', text: name, 'aria-selected': 'false' });
       option.onmousedown = event => event.preventDefault();
@@ -110,7 +111,7 @@ export function fieldRow(field, { names, edit, highlight }) {
     list = el('ul', { id: 'names-' + key, class: 'name-options', role: 'listbox', 'aria-label': 'Suggested names', hidden: true });
     input = el('input', { type: 'text', role: 'combobox', 'aria-label': 'Rename ' + displayName,
       'aria-autocomplete': 'list', 'aria-expanded': 'false', 'aria-controls': list.id,
-      autocomplete: 'off', maxlength: LIMITS.maxLabel, required: true });
+      autocomplete: 'off', maxlength: maxLength, required: true });
     input.value = displayName;
     active = -1;
     source = el('small', { class: 'hint', text: 'Website label: ' + original });
