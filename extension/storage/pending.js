@@ -1,7 +1,7 @@
 import { cleanLabel, looksLikeValue, LIMITS } from './validate.js';
 
 import { entries, openDraft, readKey, writeKey } from './vault.js';
-import { attachCopy, cleanCopy, documentKey, noticeEvidence, validTakeaways } from '../shared/notice-data.js';
+import { attachCopy, cleanCopy, documentKey, noticeEvidence } from '../shared/notice-data.js';
 import { seal, unseal } from './crypto.js';
 import { appendRecord, newRecord } from './storage.js';
 
@@ -68,22 +68,15 @@ export async function editDraft(id, key, edit) {
 }
 
 // Copies requested by the reviewer survive write-only captures while the ledger is locked.
-export async function saveDocumentCopy(kind, id, key, input, expectedSavedAt) {
+export async function saveDocumentCopy(kind, id, key, input) {
   if (!key || typeof key !== 'string') throw Error('The document could not be saved.');
   let copy;
   function attach(receipt) {
     const doc = receipt.evidence?.notices.flatMap(n => n.documents).find(d => documentKey(d) === key);
     if (!doc) throw Error('This document is no longer linked to the receipt.');
-    if (expectedSavedAt) {
-      if (doc.copy?.savedAt !== expectedSavedAt || doc.copy.takeaways || !validTakeaways(input?.takeaways)) {
-        throw Error('The saved copy changed. Reopen it to see the latest version.');
-      }
-      copy = { ...doc.copy, takeaways: input.takeaways };
-    } else {
-      if (doc.copy) throw Error('This receipt already has a dated copy of the document.');
-      copy = cleanCopy({ ...input, savedAt: new Date().toISOString() });
-      if (!copy) throw Error('The document could not be saved.');
-    }
+    if (doc.copy) throw Error('This receipt already has a dated copy of the document.');
+    copy = cleanCopy({ ...input, savedAt: new Date().toISOString() });
+    if (!copy) throw Error('The document could not be saved.');
     attachCopy(receipt.evidence, key, copy);
   }
   const reader = await readKey();

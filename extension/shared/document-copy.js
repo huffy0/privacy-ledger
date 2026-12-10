@@ -91,3 +91,33 @@ export async function fetchCopy(url) {
   if (!text || text.length > 300000) throw Error('The document is empty or exceeds the 300,000-character text limit.');
   return { format:'text', text };
 }
+
+async function pdfText(data) {
+  const pdfjs = await import('../vendor/pdfjs/pdf.min.mjs');
+  pdfjs.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdfjs/pdf.worker.min.mjs', import.meta.url).href;
+  const task = pdfjs.getDocument({
+    data: Uint8Array.from(atob(data), c => c.charCodeAt(0)),
+    isEvalSupported: false, useSystemFonts: false, useWorkerFetch: false, useWasm: false
+  });
+  try {
+    const pdf = await task.promise;
+    const pages = [];
+    let length = 0;
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const page = await pdf.getPage(i);
+      const content = await page.getTextContent();
+      const text = content.items.map(item => item.str || '').join(' ');
+      length += text.length;
+      if (length > 300000) throw Error('This PDF exceeds the 300,000-character text limit.');
+      pages.push(text);
+      page.cleanup();
+    }
+    return pages.join('\n');
+  } finally { await task.destroy(); }
+}
+
+export async function documentText(copy) {
+  const text = copy.format === 'pdf' ? await pdfText(copy.data) : copy.text;
+  if (!text?.trim()) throw Error('There is no readable text in this document.');
+  return text;
+}

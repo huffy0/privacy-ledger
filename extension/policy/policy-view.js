@@ -1,6 +1,5 @@
 import { findDeletionGuidance } from './deletion.js';
 import { deletionSection } from '../shared/deletion-view.js';
-import { takeawayView } from '../shared/takeaway-view.js';
 import {
   ReplyError,
   MAX_CHARS,
@@ -87,19 +86,10 @@ export async function renderPolicy({ container, tab, onDone }) {
         : `${n.toLocaleString()} characters`;
   };
 
-  const local = el('div');
-  function resetLocal() {
-    const text = textarea.value.trim();
-    const ai = takeawayView(() => {
-      if (!text) throw Error('Load or paste the policy text first.');
-      return { format: 'text', text };
-    });
-    local.replaceChildren(ai.panel);
-    if (text) local.append(deletionSection(findDeletionGuidance(text)));
-  }
-  resetLocal();
+  const deletion = el('div');
   function clearForNewSource() {
-    resetLocal();
+    const text = textarea.value.trim();
+    deletion.replaceChildren(...(text ? [deletionSection(findDeletionGuidance(text))] : []));
     copiedText = null;
     promptBox.value = '';
     promptDetails.open = false;
@@ -216,7 +206,7 @@ export async function renderPolicy({ container, tab, onDone }) {
     el('h2', { text: 'Summarize a privacy policy (AI)' }),
     el('p', {
       class: 'callout',
-      text: 'Use Chrome’s local AI for key takeaways, or copy a prompt into an AI tool and paste its answer back to check the quotes. Review the policy text before sharing it.',
+      text: 'Copy a prompt into an AI tool and paste its answer back to check the quotes. Review the policy text before sharing it.',
     }),
     el('h3', { text: '1. Policy text' }),
     el('p', {
@@ -227,7 +217,7 @@ export async function renderPolicy({ container, tab, onDone }) {
     textarea,
     count,
     scope,
-    local,
+    deletion,
     el('h3', { text: '2. Ask ChatGPT' }),
     el('p', { class: 'hint', text: 'Tip: use a temporary chat if your ChatGPT account offers one.' }),
     el('div', { class: 'actions' }, copyBtn, chatLink),

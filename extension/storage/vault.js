@@ -2,7 +2,7 @@ import { createKeys, publicKey, privateKey, rewrapPrivateKey, verifyPassword, se
 
 import { attachCopy } from '../shared/notice-data.js';
 
-export const defaults = { minutes: 5, passwordToSave: false, localAI: false };
+export const defaults = { minutes: 5, passwordToSave: false };
 export async function config() { return (await chrome.storage.local.get('vault')).vault; }
 export async function entries(name) { return (await chrome.storage.local.get(name))[name] || {}; }
 export async function lock() {
