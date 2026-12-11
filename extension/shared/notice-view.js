@@ -1,11 +1,9 @@
-import { takeawayView } from './takeaway-view.js';
 import { deletionTitle, findDeletionGuidance } from '../policy/deletion.js';
 import { deletionResult } from './deletion-view.js';
-import { documentText, enableMessage, localAIEnabled } from '../policy/local-ai.js';
 import { el } from './widgets.js';
 import { request } from './client.js';
 import { documentKey, documentUrl } from './notice-data.js';
-import { fetchCopy } from './document-copy.js';
+import { documentText, fetchCopy } from './document-copy.js';
 
 const requirements = { native:'Required by the form', aria:'Marked required for assistive technology',
   label:'Labeled required', optional:'Labeled optional', unclear:'Requirement unclear' };
@@ -15,7 +13,6 @@ function receiptSource(doc) {
   const url = documentUrl(doc.url);
   let copy = doc.copy || (doc.inline && { format: 'text', ...doc.inline });
   let loading, text, needsAccess = false;
-  const hints = [];
   const label = doc.title + (copy?.partial ? ' (captured excerpt)' : '');
   const title = url ? el('a', { href: url, target: '_blank', rel: 'noopener noreferrer', text: label }) : label;
   const row = el('div', { class: 'deletion-source' }, el('h3', {}, title));
@@ -43,8 +40,7 @@ function receiptSource(doc) {
     }
     try { copy = await fetchCopy(url); }
     catch (err) { if (err instanceof TypeError) needsAccess = true; throw err; }
-    for (const hint of hints) hint.hidden = true;
-    // A summary or save can also be the user's first action to load this source.
+    // Saving a linked copy also makes its text available for deletion guidance.
     if (!check.hidden) void analyze();
     return copy;
   }
@@ -57,12 +53,6 @@ function receiptSource(doc) {
     text ||= load().then(documentText).catch(err => { text = null; throw err; });
     return text;
   }
-  function linkHint() {
-    if (copy || !url) return null;
-    const hint = el('p', { class: 'hint', text: 'Opening key takeaways retrieves this document from its website.' });
-    hints.push(hint);
-    return hint;
-  }
   check.onclick = analyze;
   if (copy) void analyze();
   else if (url) result.textContent = 'Not checked yet.';
@@ -70,7 +60,7 @@ function receiptSource(doc) {
     check.hidden = true;
     result.textContent = 'No readable text or link was captured.';
   }
-  return { row, load, readText, linkHint };
+  return { row, load };
 }
 
 function documentItem(doc, kind, id, observedAt, source) {
@@ -95,32 +85,16 @@ function documentItem(doc, kind, id, observedAt, source) {
     }
   }
   if (!documentKey(doc)) { node.append(el('p',{class:'hint',text:'Document link unavailable.'})); return node; }
-  const status = el('span', { class: 'hint', role: 'status', text: doc.copy && !doc.copy.takeaways ? 'Original saved without key takeaways.' : '' });
-  const save = el('button', { type: 'button', class: 'btn secondary small',
-    text: doc.copy ? 'Save key takeaways' : 'Save document copy' });
-  const loadForAI = async () => ({ text: await source.readText() });
-  const ai = takeawayView(loadForAI, doc.copy?.takeaways, (doc.copy || doc.inline)?.partial);
-  node.append(ai.panel);
-  const hint = source.linkHint();
-  if (hint) node.append(hint);
-  if (doc.copy?.takeaways) return node;
+  if (doc.copy) return node;
+  const status = el('span', { class: 'hint', role: 'status' });
+  const save = el('button', { type: 'button', class: 'btn secondary small', text: 'Save document copy' });
   save.onclick = async () => {
     save.disabled = true;
-    let failure = '';
+    status.textContent = 'Saving…';
     try {
-      if (doc.copy && !localAIEnabled()) throw Error(enableMessage);
-      // Start the source request and model setup within the user's click.
-      const original = source.load();
-      const summary = localAIEnabled() ? ai.generate(() => original.then(loadForAI)).catch(err => { failure = err.message; }) : null;
-      status.textContent = 'Saving…';
-      const [copy, takeaways] = await Promise.all([original, summary]);
-      if (doc.copy && !takeaways) throw Error(failure || enableMessage);
-      const payload = doc.copy ? { takeaways } : { ...copy, takeaways };
-      const savedAt = await request('saveDocumentCopy', { kind, id, url: documentKey(doc),
-        copy: payload, expectedSavedAt: doc.copy?.savedAt });
-      const replacement = documentItem({ ...doc, copy: { ...copy, takeaways, savedAt } }, kind, id, observedAt, source);
-      if (failure) replacement.append(el('p', { class:'hint', role:'status', text:'Original saved. ' + failure }));
-      node.replaceWith(replacement);
+      const copy = await source.load();
+      const savedAt = await request('saveDocumentCopy', { kind, id, url: documentKey(doc), copy });
+      node.replaceWith(documentItem({ ...doc, copy: { ...copy, savedAt } }, kind, id, observedAt, source));
     } catch (err) { status.textContent = err.message; }
     finally { save.disabled = false; }
   };

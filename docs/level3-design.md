@@ -1,6 +1,6 @@
 # Level 3 design for manual policy summaries
 
-The manual workflow checks five topics in a pasted AI answer. Its results are shown for the current session. For on-device key takeaways saved with a document, see the [project README](../README.md#terms-and-notices).
+The manual workflow checks five topics in a pasted AI answer. Its results are shown for the current session.
 
 The extension does not contact any AI service. It prepares a prompt, the user takes it to ChatGPT, and the extension checks the answer that the user pastes back.
 

@@ -14,20 +14,19 @@ export function documentKey(doc) {
   return doc.url || (doc.inline?.text ? JSON.stringify([doc.title, doc.inline.text, doc.inline.partial === true]) : '');
 }
 
-export function validTakeaways(value) {
+function validTakeaways(value) {
   return Array.isArray(value) && value.length >= 1 && value.length <= 3 &&
     value.every(line => typeof line === 'string' && line.trim() && line.length <= 1200);
 }
 export function cleanCopy(copy) {
   const savedAt = timestamp(copy?.savedAt);
-  const ai = validTakeaways(copy?.takeaways) ? { takeaways: [...copy.takeaways] } : {};
   if (!savedAt) return null;
   if (copy.format === 'pdf' && typeof copy.data === 'string' && copy.data.length <= 1400000 &&
     copy.data.startsWith('JVBERi0') && /^[A-Za-z0-9+/]+=*$/.test(copy.data)) {
-    return { format: 'pdf', data: copy.data, savedAt, ...ai };
+    return { format: 'pdf', data: copy.data, savedAt };
   }
   if (copy.format !== 'text' || typeof copy.text !== 'string' || copy.text.length > 300000 || !copy.text.trim()) return null;
-  return { format:'text', text:copy.text, savedAt, ...ai, ...(copy.partial === true && { partial: true }) };
+  return { format:'text', text:copy.text, savedAt, ...(copy.partial === true && { partial: true }) };
 }
 export function noticeEvidence(raw, includeCopies = false) {
   if (!raw || !Array.isArray(raw.notices) || !timestamp(raw.observedAt)) return null;
@@ -45,7 +44,11 @@ export function noticeEvidence(raw, includeCopies = false) {
       }
       if (includeCopies && d.copy) {
         const copy = cleanCopy(d.copy);
-        if (copy) doc.copy = copy;
+        if (copy) {
+          // Preserve summaries already attached to older receipts when saving edits.
+          if (validTakeaways(d.copy.takeaways)) copy.takeaways = [...d.copy.takeaways];
+          doc.copy = copy;
+        }
       }
       documents.push(doc);
     }

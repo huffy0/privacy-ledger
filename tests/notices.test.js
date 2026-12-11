@@ -4,7 +4,7 @@ import { installStore, pass } from './helpers/vault.js';
 import { captureDraft, finishDraft, getDraft, saveDocumentCopy } from '../extension/storage/pending.js';
 import { listRecords, updateRecord, exportRecords } from '../extension/storage/storage.js';
 import { authenticate, setSession, defaults, lock } from '../extension/storage/vault.js';
-import { documentUrl, noticeEvidence } from '../extension/shared/notice-data.js';
+import { documentKey, documentUrl, noticeEvidence } from '../extension/shared/notice-data.js';
 
 const at = '2026-12-01T10:30:00.000Z';
 const url = 'https://example.com/terms?version=3';
@@ -27,7 +27,7 @@ test('explicit copies survive locked updates, submission, confirmation, history 
   const stored = await installStore();
   await captureDraft(owner,snapshot);
   await assert.rejects(saveDocumentCopy('draft',owner.id,'https://other.example/',{format:'text',text:'no'}));
-  const savedAt = await saveDocumentCopy('draft',owner.id,url,{format:'text',text:'Terms edition 3'});
+  const savedAt = await saveDocumentCopy('draft',owner.id,url,{format:'text',text:'Terms edition 3',takeaways:['Old client payload']});
   await assert.rejects(saveDocumentCopy('draft',owner.id,url,{format:'text',text:'Later edition'}), /already has/);
   await lock();
   const submitted = {...notice,choice:{initial:false,checked:true,toggled:true}};
@@ -56,4 +56,26 @@ test('an abandoned form can retain a notice with no checkbox and save a PDF copy
   [r] = await listRecords();
   assert.equal(r.evidence.notices[0].documents[0].copy.data,data);
   assert.ok(!JSON.stringify(stored).includes(data));
+});
+
+test('preserves older saved summaries during receipt edits and exports', async () => {
+  const copy = { format: 'text', text: 'Terms edition 2', savedAt: at, takeaways: ['Earlier summary'] };
+  const evidence = { observedAt: at, notices: [{ ...notice, documents: [{ title: 'Terms', url, copy }] }] };
+  await installStore({ records: [{ id: 'older', domain: owner.domain, updatedAt: at, categories: [],
+    source: 'detected-confirmed', evidence }] });
+  await updateRecord('older', { domain: owner.domain, note: 'Reviewed' });
+  const [record] = JSON.parse(await exportRecords()).records;
+  assert.deepEqual(record.evidence.notices[0].documents[0].copy, copy);
+});
+
+test('a saved inline excerpt survives recapture and confirmation', async () => {
+  await installStore();
+  const doc = { title: 'Notice', inline: { text: 'Receipt categories are retained.', partial: true } };
+  const capture = { ...snapshot, notices: [{ ...notice, documents: [doc] }] };
+  await captureDraft(owner, capture);
+  const savedAt = await saveDocumentCopy('draft', owner.id, documentKey(doc), { format: 'text', ...doc.inline });
+  await captureDraft(owner, { ...capture, revision: 2, first: false });
+  await finishDraft(owner.id, true);
+  const [record] = await listRecords();
+  assert.deepEqual(record.evidence.notices[0].documents[0].copy, { format: 'text', ...doc.inline, savedAt });
 });
